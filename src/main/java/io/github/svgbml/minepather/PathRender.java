@@ -68,8 +68,8 @@ final class PathRender {
         if (path != null) {
             for (int i = Math.max(1, d.pathFrom() + 1); i < path.size(); i++) {
                 double[] a = path.get(i - 1), b = path.get(i);
-                line(lines, pose, (float) (a[0] - cam.x), (float) (a[1] - cam.y + 0.05), (float) (a[2] - cam.z),
-                        (float) (b[0] - cam.x), (float) (b[1] - cam.y + 0.05), (float) (b[2] - cam.z), 0.33f, 0.85f, 1f);
+                line(lines, pose, (float) (a[0] - cam.x), (float) (a[1] - cam.y + LIFT), (float) (a[2] - cam.z),
+                        (float) (b[0] - cam.x), (float) (b[1] - cam.y + LIFT), (float) (b[2] - cam.z), 0.33f, 0.85f, 1f);
             }
         }
         bs.endBatch(lines());
@@ -179,6 +179,13 @@ final class PathRender {
     static final float WIDTH = 0.16f;
 
     /**
+     * How far above the feet the path is drawn. The feet stand on the hitbox, and some blocks are drawn higher than
+     * it: snow layers by 2 pixels (one layer has no hitbox but is drawn 2 pixels tall), soul sand and mud too. A path
+     * drawn lower is hidden inside them, which on snow looks like a path going through the blocks.
+     */
+    static final float LIFT = 0.15f;
+
+    /**
      * The path as a band {@link #WIDTH} wide that turns its face to the camera (a line has a fixed thin width on
      * screen): a quad per segment, its sides out across the segment and the line of sight.
      */
@@ -186,8 +193,8 @@ final class PathRender {
         float r = 0.33f, g = 0.85f, b = 1f, a = 0.55f;
         for (int i = from; i < path.size(); i++) {
             double[] p0 = path.get(i - 1), p1 = path.get(i);
-            float ax = (float) (p0[0] - cam.x), ay = (float) (p0[1] - cam.y + 0.05), az = (float) (p0[2] - cam.z);
-            float bx = (float) (p1[0] - cam.x), by = (float) (p1[1] - cam.y + 0.05), bz = (float) (p1[2] - cam.z);
+            float ax = (float) (p0[0] - cam.x), ay = (float) (p0[1] - cam.y + LIFT), az = (float) (p0[2] - cam.z);
+            float bx = (float) (p1[0] - cam.x), by = (float) (p1[1] - cam.y + LIFT), bz = (float) (p1[2] - cam.z);
             float dx = bx - ax, dy = by - ay, dz = bz - az;
             if (dx * dx + dy * dy + dz * dz < 1e-8f) continue;
             // the camera is at 0 0 0: the side is across both the segment and the way to its middle
