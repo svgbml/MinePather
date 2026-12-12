@@ -10,20 +10,20 @@ Pick the jar for your Minecraft version. Each jar is built against the newest ve
 
 | Minecraft | Download |
 |---|---|
-| 1.21.11 | [minepather-0.2.0-mc1.21.11.jar](https://github.com/svgbml/MinePather/releases/download/v0.2.0/minepather-0.2.0-mc1.21.11.jar) |
-| 1.21.9 – 1.21.10 | [minepather-0.2.0-mc1.21.10.jar](https://github.com/svgbml/MinePather/releases/download/v0.2.0/minepather-0.2.0-mc1.21.10.jar) |
-| 1.21.6 – 1.21.8 | [minepather-0.2.0-mc1.21.8.jar](https://github.com/svgbml/MinePather/releases/download/v0.2.0/minepather-0.2.0-mc1.21.8.jar) |
-| 1.21.5 | [minepather-0.2.0-mc1.21.5.jar](https://github.com/svgbml/MinePather/releases/download/v0.2.0/minepather-0.2.0-mc1.21.5.jar) |
-| 1.21.4 | [minepather-0.2.0-mc1.21.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.2.0/minepather-0.2.0-mc1.21.4.jar) |
-| 1.21 – 1.21.1 | [minepather-0.2.0-mc1.21.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.2.0/minepather-0.2.0-mc1.21.1.jar) |
-| 1.20.5 – 1.20.6 | [minepather-0.2.0-mc1.20.6.jar](https://github.com/svgbml/MinePather/releases/download/v0.2.0/minepather-0.2.0-mc1.20.6.jar) |
-| 1.20.3 – 1.20.4 | [minepather-0.2.0-mc1.20.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.2.0/minepather-0.2.0-mc1.20.4.jar) |
-| 1.20 – 1.20.1 | [minepather-0.2.0-mc1.20.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.2.0/minepather-0.2.0-mc1.20.1.jar) |
-| 1.19.4 | [minepather-0.2.0-mc1.19.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.2.0/minepather-0.2.0-mc1.19.4.jar) |
-| 1.19.1 – 1.19.2 | [minepather-0.2.0-mc1.19.2.jar](https://github.com/svgbml/MinePather/releases/download/v0.2.0/minepather-0.2.0-mc1.19.2.jar) |
-| 1.18 – 1.18.2 | [minepather-0.2.0-mc1.18.2.jar](https://github.com/svgbml/MinePather/releases/download/v0.2.0/minepather-0.2.0-mc1.18.2.jar) |
-| 1.17 – 1.17.1 | [minepather-0.2.0-mc1.17.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.2.0/minepather-0.2.0-mc1.17.1.jar) |
-| 1.16.4 – 1.16.5 | [minepather-0.2.0-mc1.16.5.jar](https://github.com/svgbml/MinePather/releases/download/v0.2.0/minepather-0.2.0-mc1.16.5.jar) |
+| 1.21.11 | [minepather-0.3.0-mc1.21.11.jar](https://github.com/svgbml/MinePather/releases/download/v0.3.0/minepather-0.3.0-mc1.21.11.jar) |
+| 1.21.9 – 1.21.10 | [minepather-0.3.0-mc1.21.10.jar](https://github.com/svgbml/MinePather/releases/download/v0.3.0/minepather-0.3.0-mc1.21.10.jar) |
+| 1.21.6 – 1.21.8 | [minepather-0.3.0-mc1.21.8.jar](https://github.com/svgbml/MinePather/releases/download/v0.3.0/minepather-0.3.0-mc1.21.8.jar) |
+| 1.21.5 | [minepather-0.3.0-mc1.21.5.jar](https://github.com/svgbml/MinePather/releases/download/v0.3.0/minepather-0.3.0-mc1.21.5.jar) |
+| 1.21.4 | [minepather-0.3.0-mc1.21.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.3.0/minepather-0.3.0-mc1.21.4.jar) |
+| 1.21 – 1.21.1 | [minepather-0.3.0-mc1.21.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.3.0/minepather-0.3.0-mc1.21.1.jar) |
+| 1.20.5 – 1.20.6 | [minepather-0.3.0-mc1.20.6.jar](https://github.com/svgbml/MinePather/releases/download/v0.3.0/minepather-0.3.0-mc1.20.6.jar) |
+| 1.20.3 – 1.20.4 | [minepather-0.3.0-mc1.20.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.3.0/minepather-0.3.0-mc1.20.4.jar) |
+| 1.20 – 1.20.1 | [minepather-0.3.0-mc1.20.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.3.0/minepather-0.3.0-mc1.20.1.jar) |
+| 1.19.4 | [minepather-0.3.0-mc1.19.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.3.0/minepather-0.3.0-mc1.19.4.jar) |
+| 1.19.1 – 1.19.2 | [minepather-0.3.0-mc1.19.2.jar](https://github.com/svgbml/MinePather/releases/download/v0.3.0/minepather-0.3.0-mc1.19.2.jar) |
+| 1.18 – 1.18.2 | [minepather-0.3.0-mc1.18.2.jar](https://github.com/svgbml/MinePather/releases/download/v0.3.0/minepather-0.3.0-mc1.18.2.jar) |
+| 1.17 – 1.17.1 | [minepather-0.3.0-mc1.17.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.3.0/minepather-0.3.0-mc1.17.1.jar) |
+| 1.16.4 – 1.16.5 | [minepather-0.3.0-mc1.16.5.jar](https://github.com/svgbml/MinePather/releases/download/v0.3.0/minepather-0.3.0-mc1.16.5.jar) |
 
 1. Install [Fabric Loader](https://fabricmc.net/use/installer/) for your Minecraft version with the official launcher (or make a Fabric instance in Prism, Modrinth App or CurseForge).
 2. Download [Fabric API](https://modrinth.com/mod/fabric-api) for the same version and put it in the `mods` folder (`%APPDATA%\.minecraft\mods` for the official launcher).
@@ -40,7 +40,7 @@ To skip the launcher, `.\gradlew.bat :1.21.11:runClient` starts a test client wi
 
 Type commands in chat starting with `#`, as in Baritone: `#path 10 64 -3`, `#stop`. These messages stay on your computer and are never sent to the server. The same commands also work as `/pk path 10 64 -3`. Typing `#` shows suggestions for the commands and their arguments, the same as for `/` commands (Tab completes).
 
-Press **M** to open the MinePather menu. Its buttons do what the commands below do: Show a path (find the route to a block and draw it), Checkpoints (a list you can add to, remove from and clear), Save chunks around me, Stop route, and Settings (ignore fall damage, show barriers, how many chunks to save, key binds, and developer tools with the hitbox check). Hover a button to see its `#` command. The menu doesn't pause the game. While a route is searched for, its status shows in the top left; press **X** (or `#stop`) to stop it.
+Press **M** to open the MinePather menu. Its buttons do what the commands below do: Show a path (find the route to a block and draw it), Checkpoints (a list you can add to, remove from and clear), Save chunks around me, Stop route, and Settings (ignore fall damage, show barriers, jump difficulty, how many chunks to save, key binds, and developer tools with the hitbox check). Hover a button to see its `#` command. The menu doesn't pause the game. While a route is searched for, its status shows in the top left; press **X** (or `#stop`) to stop it.
 
 A blue line shows the route that was found, the goal glows green and the checkpoints still to come glow yellow, as in Baritone. The line is hidden by blocks in front of it.
 
@@ -60,6 +60,7 @@ Version 0.1.0 didn't know `#` yet: there, a `#` message went to the server as no
 | `#checkpoint list` / `clear` / `remove <number>` | Show, clear or remove checkpoints. |
 | `#stop` | Stop a path search and hide the path. |
 | `#ignorefall <true\|false>` | Treat falls as harmless, for maps with fall damage turned off. |
+| `#difficulty [0-10]` | How hard the jumps on a route may be (default 8, also a slider in Settings). 10 takes the fastest route however hard its jumps; lower takes a longer route with easier jumps. Without a number it shows the current setting. |
 | `#barriers [true\|false]` | Show or hide barriers, light blocks and structure voids near you (same as **B**; without an argument it switches). |
 | `#export <radius>` | Save the blocks within that many blocks of you to `.minecraft/minepather/exports/` for the offline lab. |
 | `#export <x1> <y1> <z1> <x2> <y2> <z2>` | Same, for the area between two corners. |
