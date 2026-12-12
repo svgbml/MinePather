@@ -1,0 +1,23 @@
+{
+	"schemaVersion": 1,
+	"id": "minepather",
+	"version": "${version}",
+	"name": "MinePather",
+	"description": "Finds parkour routes where no visible path exists and runs them with normal player inputs.",
+	"authors": ["svgbml"],
+	"contact": {
+		"sources": "https://github.com/svgbml/MinePather"
+	},
+	"icon": "assets/minepather/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["io.github.svgbml.minepather.MinePatherClient"]
+	},
+	"mixins": ["minepather.mixins.json"],
+	"depends": {
+		"fabricloader": ">=0.15.0",
+		"minecraft": "${mc_range}",
+		"java": ">=${java_release}",
+		"${fabric_api_id}": "*"
+	}
+}

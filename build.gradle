@@ -1,0 +1,43 @@
+plugins {
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+}
+
+// applied to every Minecraft version in versions/<version>/ (see settings.gradle)
+def mc = project.minecraft_version
+version = "${rootProject.version}+${mc}"
+base {
+	archivesName = 'minepather'
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${mc}"
+	mappings loom.officialMojangMappings()
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	// physics + planner, plain Java; bundled inside the mod jar
+	implementation project(':core')
+	include project(':core')
+}
+
+processResources {
+	def props = [version: project.version, mc_range: project.mc_range, extra_mixins: project.extra_mixins, fabric_api_id: project.fabric_api_id, java_release: project.java_release]
+	inputs.properties props
+	filesMatching(['fabric.mod.json', 'minepather.mixins.json']) {
+		expand props
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = project.java_release as int
+}
+
+
+// -Pquickplay=<world folder> makes runClient open that singleplayer world straight away (for testing in a world)
+if (project.hasProperty('quickplay')) {
+	loom.runs.client.programArgs('--quickPlaySingleplayer', project.quickplay)
+}

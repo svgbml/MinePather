@@ -1,0 +1,255 @@
+package io.github.svgbml.minepather.core.lab;
+
+import io.github.svgbml.minepather.core.io.MapFile;
+import io.github.svgbml.minepather.core.physics.Inputs;
+import io.github.svgbml.minepather.core.physics.PlayerSim;
+import io.github.svgbml.minepather.core.plan.DeadEnds;
+import io.github.svgbml.minepather.core.plan.Goal;
+import io.github.svgbml.minepather.core.plan.GuideCache;
+import io.github.svgbml.minepather.core.plan.PlanArea;
+import io.github.svgbml.minepather.core.plan.Plan;
+import io.github.svgbml.minepather.core.plan.PlanSettings;
+import io.github.svgbml.minepather.core.plan.Planner;
+import io.github.svgbml.minepather.core.world.World;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.ArrayList;
+
+/**
+ * Offline runner: plans on an exported map and checks the plan by replaying it in the physics.
+ * <pre>
+ * gradlew :core:run --args="map.json [--goal x y z] [--start x y z] [--ignore-fall] [--fall-damage N] [--budget ms] [--weight w] [--trace] [--guide] [--via x y z]... [--area x1 y1 z1 x2 y2 z2] [--trials N [--name jump]]"
+ * </pre>
+ * Start and goal default to the ones saved in the map.
+ */
+public final class Lab {
+    public static void main(String[] args) throws Exception {
+        if (args.length == 0) {
+            System.out.println("usage: Lab map.json [--goal x y z] [--start x y z] [--ignore-fall] [--fall-damage N] [--budget ms] [--weight w] [--trace] [--guide] [--via x y z]... [--area x1 y1 z1 x2 y2 z2] [--trials N [--name jump]]");
+            System.exit(2);
+        }
+        if (args[0].equals("course")) {
+            JumpCourse.main(java.util.Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
+        MapFile map = MapFile.read(Path.of(args[0]));
+        double[] start = map.player;
+        int[] goal = map.goal;
+        PlanSettings s = new PlanSettings();
+        s.cpuTimeBudget = true; // the same search however many runs share the computer
+        boolean trace = false, guide = false;
+        int trials = 0;
+        String name = null;
+        List<Goal> via = new ArrayList<>();
+        int[] mb = map.bounds();
+        for (int i = 1; i < args.length; i++) {
+            switch (args[i]) {
+                case "--goal" -> goal = new int[]{Integer.parseInt(args[++i]), Integer.parseInt(args[++i]), Integer.parseInt(args[++i])};
+                case "--start" -> start = new double[]{Double.parseDouble(args[++i]), Double.parseDouble(args[++i]),
+                        Double.parseDouble(args[++i]), 0};
+                case "--ignore-fall" -> s.ignoreFallDamage = true;
+                case "--fall-damage" -> { // take up to this much fall damage per drop, as a survival player may
+                    s.maxFallDamagePerJump = Integer.parseInt(args[++i]);
+                    s.minHealth = 1;
+                }
+                case "--budget" -> s.timeBudgetMs = Long.parseLong(args[++i]);
+                case "--weight" -> s.heuristicWeight = Double.parseDouble(args[++i]);
+                case "--trace" -> trace = true;
+                case "--guide" -> guide = true;
+                case "--trials" -> trials = Integer.parseInt(args[++i]);
+                case "--name" -> name = args[++i];
+                case "--via" -> via.add(new Goal(Integer.parseInt(args[++i]), Integer.parseInt(args[++i]), Integer.parseInt(args[++i])));
+                case "--area" -> { // keep the planner inside this box, e.g. a building whose outside is off limits
+                    int[] a = new int[6];
+                    for (int k = 0; k < 6; k++) a[k] = Integer.parseInt(args[++i]);
+                    mb = new int[]{Math.max(mb[0], Math.min(a[0], a[3])), Math.max(mb[1], Math.min(a[1], a[4])),
+                            Math.max(mb[2], Math.min(a[2], a[5])), Math.min(mb[3], Math.max(a[0], a[3])),
+                            Math.min(mb[4], Math.max(a[1], a[4])), Math.min(mb[5], Math.max(a[2], a[5]))};
+                }
+                default -> throw new IllegalArgumentException("unknown option " + args[i]);
+            }
+        }
+        if (start == null || goal == null) throw new IllegalArgumentException("map has no start/goal; pass --start and --goal");
+
+        World w = map.toWorld();
+        PlayerSim p = new PlayerSim(w, start[0], start[1], start[2], start.length > 3 ? (float) start[3] : 0);
+        Goal g = new Goal(goal[0], goal[1], goal[2]);
+        if (trials > 0) {
+            if (name == null) name = String.format(java.util.Locale.ROOT, "%.1f %.1f %.1f to %s", start[0], start[1], start[2], g);
+            trials(map, mb, Path.of(args[0]).getFileName().toString(), start, via, g, s, trials, name);
+            return;
+        }
+        if (guide) {
+            for (double[] c : new Planner(w, area(mb, p, g), g, s, 20).guideRoute(p))
+                System.out.printf("guide %4.0f %4.0f %4.0f  feet %7.3f  %6.1f ticks to go%n", c[0], c[1], c[2], c[3], c[4]);
+        }
+        // like the in-game driver: checkpoints (--via) first, in order, then the goal
+        PlayerSim replay = p.copy();
+        int t = 0;
+        long[] ahead = {0};
+        via.add(g);
+        for (Goal target : via) {
+            if (target != g) System.out.println("checkpoint " + target);
+            t = playTo(w, mb, replay, target, s, trace, t, System.out, ahead, null, () -> false);
+            if (!target.reached(replay)) break;
+            if (target != g) System.out.printf("  checkpoint reached after %d ticks (%.1f s)%n", t, t / 20.0);
+        }
+        System.out.printf("replay ends at %.2f %.2f %.2f after %d ticks (%.1f s), goal %s%s, fall damage %d%n", replay.x,
+                replay.y, replay.z, t, t / 20.0, g, g.reached(replay) ? " reached" : " NOT reached", replay.totalFallDamage);
+        System.exit(g.reached(replay) ? 0 : 1);
+    }
+
+    /** A few plans whose results are thrown away, so the measured ones run compiled code. */
+    static void warmUp(World w, int[] mb, double[] st, Goal g, PlanSettings s) {
+        PlayerSim p = new PlayerSim(w, st[0], st[1], st[2], (float) st[3]);
+        long end = System.currentTimeMillis() + 8000;
+        while (System.currentTimeMillis() < end) new Planner(w, area(mb, p, g), g, s, 20).plan(p.copy());
+    }
+
+    /**
+     * Plan, play it, plan on from its end like the driver: the next plan is made while this one plays, with the
+     * budget that leaves, or after a stop when the plan is too short for that. Returns the tick count.
+     * {@code ahead} carries the budget for the first plan from one leg to the next (0: stop first). When
+     * {@code path} isn't null, every played tick adds the feet position to it.
+     */
+    static int playTo(World w, int[] mb, PlayerSim replay, Goal target, PlanSettings s, boolean trace, int t,
+                      java.io.PrintStream out, long[] ahead, List<double[]> path, java.util.function.BooleanSupplier cancelled) {
+        // like the driver: look again after "no progress", banning the guide step it got stuck on
+        DeadEnds dead = new DeadEnds();
+        s = s.copy();
+        s.deadEnds = dead.banned();
+        s.guides = new GuideCache();
+        long budget = ahead[0];
+        for (int round = 0; round <= MAX_REPLANS && !cancelled.getAsBoolean(); round++) {
+            if (budget == 0) t = settle(replay, t);
+            PlanSettings ps = s.copy();
+            if (budget > 0) ps.timeBudgetMs = budget;
+            budget = 0; // after a plan that comes back empty the driver stops, then plans with the full budget
+            // like the driver: a rough map of the area ahead picks the box along the way round
+            ps.coarse = s.guides.coarse(w, mb, replay, target, ps.maxSafeDrop(20), PlanArea.needsCoarse(mb, replay, target, dead.margin()));
+            int[] box = s.guides.area(PlanArea.box(mb, replay, target, dead.margin(), ps.coarse), target);
+            Plan plan = new Planner(w, box, target, ps, 20).plan(replay.copy());
+            int before = dead.banned().size();
+            if (dead.retry(plan)) {
+                out.printf("%s, %d nodes: %s%n", plan.status(), plan.nodesExpanded(),
+                        dead.banned().size() > before ? "banned the step " + plan.stuckOn()
+                                : plan.status().startsWith("no route") ? "looking " + dead.margin() + " blocks around" : "looking again");
+                continue;
+            }
+            out.printf("%s: %d ticks (%.1f s), %d nodes, %d ms%n", plan.status(), plan.ticks(), plan.ticks() / 20.0,
+                    plan.nodesExpanded(), plan.millis());
+            for (Inputs in : plan.inputs()) {
+                replay.tick(in);
+                t++;
+                if (path != null) path.add(new double[]{replay.x, replay.y, replay.z});
+                if (trace) out.printf("%4d %-40s %8.3f %8.3f %8.3f%n", t, describe(in), replay.x, replay.y, replay.z);
+            }
+            if (!plan.complete()) out.printf("  ends at %.2f %.2f %.2f%n", replay.x, replay.y, replay.z);
+            budget = s.aheadBudget(plan.ticks());
+            ahead[0] = budget;
+            if (plan.complete() || plan.ticks() == 0 || target.reached(replay)) break;
+            if (!replay.onGround && !replay.inWater) break; // the game would be falling or flying here
+        }
+        return t;
+    }
+
+    /**
+     * The whole route the way the driver would run it, without playing it in the game: plans, plays each plan in
+     * the physics and plans on from its end, leg by leg. Returns the feet position at every tick, from the start;
+     * it ends short of the last goal when no way was found or {@code cancelled} turned true.
+     */
+    public static List<double[]> preview(World w, int[] mb, PlayerSim start, List<Goal> legs, PlanSettings s,
+                                         java.util.function.BooleanSupplier cancelled) {
+        PlayerSim replay = start.copy();
+        List<double[]> path = new ArrayList<>();
+        path.add(new double[]{replay.x, replay.y, replay.z});
+        java.io.PrintStream quiet = new java.io.PrintStream(java.io.OutputStream.nullOutputStream());
+        long[] ahead = {0};
+        for (Goal g : legs) {
+            playTo(w, mb, replay, g, s, false, 0, quiet, ahead, path, cancelled);
+            if (!g.reached(replay) || cancelled.getAsBoolean()) break;
+        }
+        return path;
+    }
+
+    /** The driver lets go of the keys and waits (up to 20 ticks) until the player stands still. */
+    static int settle(PlayerSim replay, int t) {
+        for (int k = 0; k < 20 && !(replay.onGround && Math.hypot(replay.vx, replay.vz) < 0.003); k++) {
+            replay.tick(Inputs.none(replay.yaw));
+            t++;
+        }
+        return t;
+    }
+
+    /**
+     * The whole run (checkpoints, replans) {@code n} times from slightly different start spots, on several threads;
+     * prints and logs the success rate.
+     */
+    static void trials(MapFile map, int[] mb, String mapName, double[] start, List<Goal> via, Goal g, PlanSettings s, int n, String name)
+            throws InterruptedException {
+        ThreadLocal<World> worlds = ThreadLocal.withInitial(map::toWorld); // the world caches shapes: one per thread
+        List<double[]> starts = Trials.starts(map.toWorld(), start, n, name.hashCode());
+        int threads = Math.max(1, Math.min(n, Runtime.getRuntime().availableProcessors() / 2));
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
+        java.io.PrintStream quiet = new java.io.PrintStream(java.io.OutputStream.nullOutputStream());
+        java.util.concurrent.atomic.AtomicInteger made = new java.util.concurrent.atomic.AtomicInteger();
+        // warm-up, not counted: the first searches run before Java has compiled the planner and get far fewer nodes
+        System.out.printf("%s: warming up...%n", name);
+        warmUp(map.toWorld(), mb, starts.get(0), g, s);
+        System.out.printf("%s: %d attempts on %d threads...%n", name, n, threads);
+        for (double[] st : starts) {
+            pool.submit(() -> {
+                World w = worlds.get();
+                PlayerSim replay = new PlayerSim(w, st[0], st[1], st[2], (float) st[3]);
+                int t = 0;
+                long[] ahead = {0};
+                List<Goal> route = new ArrayList<>(via);
+                route.add(g);
+                StringBuilder splits = new StringBuilder();
+                for (Goal target : route) {
+                    t = playTo(w, mb, replay, target, s, false, t, quiet, ahead, null, () -> false);
+                    if (!target.reached(replay)) break;
+                    if (target != g) splits.append(splits.length() == 0 ? " (checkpoints at tick " : ", ").append(t);
+                }
+                if (splits.length() > 0) splits.append(")");
+                boolean ok = g.reached(replay);
+                if (ok) made.incrementAndGet();
+                synchronized (System.out) {
+                    System.out.printf(java.util.Locale.ROOT, "  from %.2f %.2f %.2f: %s after %d ticks%s, ends at %.2f %.2f %.2f%n",
+                            st[0], st[1], st[2], ok ? "made" : "missed", t, splits, replay.x, replay.y, replay.z);
+                }
+            });
+        }
+        pool.shutdown();
+        pool.awaitTermination(1, java.util.concurrent.TimeUnit.DAYS);
+        String opts = (s.ignoreFallDamage ? ", fall damage ignored" : "") + (via.isEmpty() ? "" : ", " + via.size() + " checkpoint(s)");
+        Trials.report(String.format(java.util.Locale.ROOT, "%s, budget %d ms%s", mapName, s.timeBudgetMs, opts),
+                List.of(new Trials.Row(name, n, made.get())));
+    }
+
+    /** Same as the driver (Driver.MAX_REPLANS). */
+    static final int MAX_REPLANS = 40;
+
+    /** The box around player and goal that the in-game driver plans in, clipped to the export. */
+    static int[] area(int[] mb, PlayerSim p, Goal g) {
+        return area(mb, p, g, PlanSettings.AREA_MARGIN);
+    }
+
+    static int[] area(int[] mb, PlayerSim p, Goal g, int m) {
+        // the same box as the driver's: around player and goal, at most RADIUS from the player (see PlanSettings.boxLo)
+        return PlanArea.around(mb, p, g, m);
+    }
+
+    static String describe(Inputs in) {
+        StringBuilder sb = new StringBuilder(String.format("yaw %6.1f", in.yaw()));
+        if (in.forward()) sb.append(" fwd");
+        if (in.back()) sb.append(" back");
+        if (in.left()) sb.append(" left");
+        if (in.right()) sb.append(" right");
+        if (in.sprint()) sb.append(" sprint");
+        if (in.jump()) sb.append(" jump");
+        if (in.sneak()) sb.append(" sneak");
+        return sb.toString();
+    }
+}

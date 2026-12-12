@@ -1,0 +1,149 @@
+package io.github.svgbml.minepather.core.plan;
+
+import io.github.svgbml.minepather.core.physics.Box;
+import io.github.svgbml.minepather.core.physics.Mth;
+import io.github.svgbml.minepather.core.world.BlockState;
+import io.github.svgbml.minepather.core.world.World;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Walls nobody can see, learned from moves that didn't work: a server that won't let you leave an area (it puts you
+ * back where you came from), invisible barriers the copy of the world doesn't show, anything that keeps the player
+ * off a stretch the plan runs through. When the player ends up off course twice where the plan went into the same
+ * block column (once, next to a wall already learned: such walls are long), that column is taken as a wall from the
+ * feet up, too high to jump over, for the rest of the goto, and the guide finds another way.
+ */
+public final class Barriers {
+    /** Solid, with nothing to say what it is: the planner only needs it in the way. */
+    public static final BlockState WALL = new BlockState("barrier", null, List.of(new Box(0, 0, 0, 1, 1, 1)));
+    /** Cells from feet height up: a jump (1.25) plus the body (1.8) stays under 4. */
+    static final int HIGH = 4;
+    /** Misses at one spot before it counts as a wall. */
+    static final int MISSES = 2;
+    /** How far ahead along the plan to look for the column it went into. */
+    static final int AHEAD = 10;
+    /** Half the body's width. */
+    static final double BODY = 0.3;
+
+    private final Map<Long, Integer> misses = new HashMap<>();
+    /** Wall cells, by World.key, with their box. */
+    private final Map<Long, BlockState> cells = new HashMap<>();
+    /** Wall columns with their feet height, for the "next to a wall" rule. */
+    private final Map<Long, Integer> columns = new HashMap<>();
+
+    public boolean isEmpty() {
+        return cells.isEmpty();
+    }
+
+    public int size() {
+        return columns.size();
+    }
+
+    /** The wall at x, y, z, or null. */
+    public BlockState at(int x, int y, int z) {
+        return cells.isEmpty() ? null : cells.get(World.key(x, y, z));
+    }
+
+    /** Whether a wall cell touches the body standing at (px, py, pz). */
+    public boolean touches(double px, double py, double pz) {
+        double r = BODY + 0.02;
+        for (int x = Mth.floor(px - r); x <= Mth.floor(px + r); x++)
+            for (int z = Mth.floor(pz - r); z <= Mth.floor(pz + r); z++)
+                for (int y = Mth.floor(py); y <= Mth.floor(py + 1.79); y++)
+                    if (cells.containsKey(World.key(x, y, z))) return true;
+        return false;
+    }
+
+    public boolean has(int x, int y, int z) {
+        return !cells.isEmpty() && cells.containsKey(World.key(x, y, z));
+    }
+
+    /**
+     * The player is at (px, py, pz) when the plan had it at predicted[i]: if the plan went into another block column
+     * there (at most {@link #AHEAD} ticks on), counts a miss at that column, and when it is the second (or the first
+     * next to a known wall), makes it a wall. Returns the column made a wall {x, feet y, z}, or null.
+     */
+    public int[] miss(List<double[]> predicted, int i, double px, double py, double pz) {
+        int cx = Mth.floor(px), cz = Mth.floor(pz);
+        for (int j = Math.max(i, 0); j < Math.min(predicted.size(), i + AHEAD); j++) {
+            double[] e = predicted.get(j);
+            double dx = e[0] - px, dz = e[2] - pz, d = Math.hypot(dx, dz);
+            if (d < 0.1) continue;
+            // only where the player fell short along the way the plan was going: off to the side (other physics,
+            // a slide) says nothing about a wall ahead
+            if (j > 0) {
+                double[] q = predicted.get(j - 1);
+                double vx = e[0] - q[0], vz = e[2] - q[2], v = Math.hypot(vx, vz);
+                if (v > 0.02 && (dx * vx + dz * vz) / (d * v) < 0.5) continue;
+            }
+            // the body's front edge where the plan had it: the column it pushed into
+            double fx = e[0] + dx / d * BODY, fz = e[2] + dz / d * BODY;
+            int x = Mth.floor(fx), z = Mth.floor(fz);
+            if (x == cx && z == cz) continue;
+            if (x != cx && z != cz) {
+                // across a corner: the side it moved toward more
+                if (Math.abs(dx) >= Math.abs(dz)) z = cz;
+                else x = cx;
+            }
+            int y = Mth.floor(Math.min(e[1], py) + 0.01);
+            long col = World.key(x, 0, z);
+            if (columns.containsKey(col)) return null; // already a wall: the plan went round it some other way
+            int n = misses.merge(col, 1, Integer::sum);
+            if (n < MISSES && !nextToWall(x, z)) return null;
+            add(x, y, z);
+            // in line with a wall beside it (4 ways): walls like this run straight, so the next column on too
+            for (int[] s : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                Integer by = columns.get(World.key(x - s[0], 0, z - s[1]));
+                int nx = x + s[0], nz = z + s[1];
+                if (by != null && Math.abs(by - y) <= 1 && !columns.containsKey(World.key(nx, 0, nz)) && !(nx == cx && nz == cz))
+                    add(nx, y, nz);
+            }
+            return new int[]{x, y, z};
+        }
+        return null;
+    }
+
+    /**
+     * Which way to step to get the body out of the walls (a server going by where you stand lets the body reach into
+     * the area by its half width, so it can stand in a column just made a wall), as a yaw; NaN when it is clear.
+     * A plan must not start inside a wall: the physics would let it walk on through.
+     */
+    public float awayYaw(double px, double py, double pz) {
+        if (cells.isEmpty()) return Float.NaN;
+        double sx = 0, sz = 0;
+        boolean in = false;
+        for (int x = Mth.floor(px - BODY); x <= Mth.floor(px + BODY); x++)
+            for (int z = Mth.floor(pz - BODY); z <= Mth.floor(pz + BODY); z++)
+                for (int y = Mth.floor(py); y <= Mth.floor(py + 1.79); y++)
+                    if (cells.containsKey(World.key(x, y, z))) {
+                        in = true;
+                        sx += px - (x + 0.5);
+                        sz += pz - (z + 0.5);
+                    }
+        if (!in) return Float.NaN;
+        if (sx == 0 && sz == 0) sx = 1;
+        return (float) Math.toDegrees(Math.atan2(-sx, sz));
+    }
+
+    private void add(int x, int y, int z) {
+        columns.put(World.key(x, 0, z), y);
+        for (int k = 0; k < HIGH; k++) cells.put(World.key(x, y + k, z), WALL);
+    }
+
+    private boolean nextToWall(int x, int z) {
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+                if ((dx != 0 || dz != 0) && columns.containsKey(World.key(x + dx, 0, z + dz))) return true;
+        return false;
+    }
+
+    /** Puts the walls into w (a copy of the world to plan in), and marks it as other content than the copy without them. */
+    public void apply(World w) {
+        if (cells.isEmpty()) return;
+        for (var e : cells.entrySet()) w.set(World.keyX(e.getKey()), World.keyY(e.getKey()), World.keyZ(e.getKey()), e.getValue());
+        if (w.contentKey != 0) w.contentKey = (w.contentKey ^ cells.size()) * 1099511628211L | 1;
+    }
+}

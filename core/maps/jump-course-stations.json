@@ -1,0 +1,1850 @@
+[
+  {
+    "id": "01-walk-1",
+    "section": "straight",
+    "name": "1-block gap",
+    "expected": "easy",
+    "notes": "Walk or sprint jump.",
+    "start": [
+      0.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      0,
+      64,
+      1
+    ],
+    "bounds": [
+      -2,
+      61,
+      -5,
+      2,
+      66,
+      3
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "02-2b",
+    "section": "straight",
+    "name": "2-block gap",
+    "expected": "easy",
+    "notes": "",
+    "start": [
+      10.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      10,
+      64,
+      2
+    ],
+    "bounds": [
+      8,
+      61,
+      -5,
+      12,
+      66,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "03-3b-standing",
+    "section": "straight",
+    "name": "3-block gap, no run-up",
+    "expected": "easy",
+    "notes": "Measured 100% slack.",
+    "start": [
+      20.5,
+      64.0,
+      -0.5,
+      0.0
+    ],
+    "goal": [
+      20,
+      64,
+      3
+    ],
+    "bounds": [
+      18,
+      61,
+      -3,
+      22,
+      66,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "04-3b",
+    "section": "straight",
+    "name": "3-block gap",
+    "expected": "easy",
+    "notes": "",
+    "start": [
+      30.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      30,
+      64,
+      3
+    ],
+    "bounds": [
+      28,
+      61,
+      -5,
+      32,
+      66,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "05-4b",
+    "section": "straight",
+    "name": "4-block gap (quad)",
+    "expected": "hard",
+    "notes": "Edge jump only, 22% slack.",
+    "start": [
+      40.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      40,
+      64,
+      4
+    ],
+    "bounds": [
+      38,
+      61,
+      -5,
+      42,
+      66,
+      6
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "06-4b-1bm",
+    "section": "straight",
+    "name": "4-block gap, backwalled 1-block run-up",
+    "expected": "very hard",
+    "notes": "Backwall right behind the run-up block.",
+    "start": [
+      50.5,
+      64.0,
+      -0.5,
+      0.0
+    ],
+    "goal": [
+      50,
+      64,
+      4
+    ],
+    "bounds": [
+      47,
+      61,
+      -4,
+      53,
+      69,
+      6
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "07-5b",
+    "section": "straight",
+    "name": "5-block gap",
+    "expected": "impossible",
+    "notes": "Control: not reachable on flat ground without ice.",
+    "start": [
+      60.5,
+      64.0,
+      -9.5,
+      0.0
+    ],
+    "goal": [
+      60,
+      64,
+      5
+    ],
+    "bounds": [
+      58,
+      61,
+      -12,
+      62,
+      66,
+      7
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "08-step-up",
+    "section": "straight",
+    "name": "Jump up one block",
+    "expected": "easy",
+    "notes": "",
+    "start": [
+      70.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      70,
+      65,
+      0
+    ],
+    "bounds": [
+      68,
+      61,
+      -5,
+      72,
+      67,
+      2
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "09-2+1",
+    "section": "straight",
+    "name": "2-block gap, one up",
+    "expected": "easy",
+    "notes": "",
+    "start": [
+      80.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      80,
+      65,
+      2
+    ],
+    "bounds": [
+      78,
+      61,
+      -5,
+      82,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "10-3+1",
+    "section": "straight",
+    "name": "3-block gap, one up",
+    "expected": "hard",
+    "notes": "33-56% slack.",
+    "start": [
+      90.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      90,
+      65,
+      3
+    ],
+    "bounds": [
+      88,
+      61,
+      -5,
+      92,
+      67,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "11-3+0.5",
+    "section": "straight",
+    "name": "3-block gap onto a slab",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      100.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      100,
+      64,
+      3
+    ],
+    "bounds": [
+      98,
+      61,
+      -5,
+      102,
+      67,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "12-4-1",
+    "section": "straight",
+    "name": "4-block gap, one down",
+    "expected": "easy",
+    "notes": "100% with 2+ run-up.",
+    "start": [
+      110.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      110,
+      63,
+      4
+    ],
+    "bounds": [
+      108,
+      60,
+      -5,
+      112,
+      66,
+      6
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "13-5-2",
+    "section": "straight",
+    "name": "5-block gap, two down",
+    "expected": "very hard",
+    "notes": "11-15% slack.",
+    "start": [
+      120.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      120,
+      62,
+      5
+    ],
+    "bounds": [
+      118,
+      59,
+      -5,
+      122,
+      66,
+      7
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "14-3x1",
+    "section": "straight",
+    "name": "Diagonal 3x1",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      130.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      131,
+      64,
+      3
+    ],
+    "bounds": [
+      128,
+      61,
+      -5,
+      133,
+      66,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "15-2x2",
+    "section": "straight",
+    "name": "Diagonal 2x2",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      140.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      142,
+      64,
+      2
+    ],
+    "bounds": [
+      138,
+      61,
+      -5,
+      144,
+      66,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "16-chain",
+    "section": "straight",
+    "name": "Three 3-block jumps in a row",
+    "expected": "easy",
+    "notes": "",
+    "start": [
+      150.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      150,
+      64,
+      11
+    ],
+    "bounds": [
+      148,
+      61,
+      -5,
+      152,
+      66,
+      13
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "17-hh",
+    "section": "ceiling",
+    "name": "Headhitter (2-block ceiling), 3-block gap",
+    "expected": "very hard",
+    "notes": "One jump tick.",
+    "start": [
+      160.5,
+      64.0,
+      -3.5,
+      0.0
+    ],
+    "goal": [
+      160,
+      64,
+      3
+    ],
+    "bounds": [
+      158,
+      61,
+      -6,
+      162,
+      69,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "18-tdhh",
+    "section": "ceiling",
+    "name": "Trapdoor headhitter (1.8125 ceiling), 2-block gap",
+    "expected": "very hard",
+    "notes": "",
+    "start": [
+      170.5,
+      64.0,
+      -3.5,
+      0.0
+    ],
+    "goal": [
+      170,
+      64,
+      2
+    ],
+    "bounds": [
+      168,
+      61,
+      -6,
+      172,
+      68,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "19-slab-ceiling",
+    "section": "ceiling",
+    "name": "2.5-block ceiling (top slab), 3-block gap",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      180.5,
+      64.0,
+      -3.5,
+      0.0
+    ],
+    "goal": [
+      180,
+      64,
+      3
+    ],
+    "bounds": [
+      178,
+      61,
+      -6,
+      182,
+      69,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "20-stair-back",
+    "section": "ceiling",
+    "name": "Upside-down stair, step at the back, 3-block gap",
+    "expected": "normal",
+    "notes": "Edge half open: plays like the 2.5-block ceiling.",
+    "start": [
+      190.5,
+      64.0,
+      -3.5,
+      0.0
+    ],
+    "goal": [
+      190,
+      64,
+      3
+    ],
+    "bounds": [
+      188,
+      61,
+      -6,
+      192,
+      69,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "21-stair-front",
+    "section": "ceiling",
+    "name": "Upside-down stair, step at the front, 3-block gap",
+    "expected": "very hard",
+    "notes": "Step over the edge: plays like a headhitter.",
+    "start": [
+      200.5,
+      64.0,
+      -3.5,
+      0.0
+    ],
+    "goal": [
+      200,
+      64,
+      3
+    ],
+    "bounds": [
+      198,
+      61,
+      -6,
+      202,
+      69,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "22-hh-momentum",
+    "section": "ceiling",
+    "name": "Headhitter run-up of 8, then a 4-block gap",
+    "expected": "hard",
+    "notes": "Repeated hops under the ceiling.",
+    "start": [
+      210.5,
+      64.0,
+      -7.5,
+      0.0
+    ],
+    "goal": [
+      210,
+      64,
+      4
+    ],
+    "bounds": [
+      208,
+      61,
+      -10,
+      212,
+      69,
+      6
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "23-neo-1",
+    "section": "neo",
+    "name": "1-block neo",
+    "expected": "very hard",
+    "notes": "Needs mid-air turns; the current moves can\u0027t do them.",
+    "start": [
+      220.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      220,
+      64,
+      1
+    ],
+    "bounds": [
+      214,
+      61,
+      -5,
+      222,
+      70,
+      3
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "24-neo-2",
+    "section": "neo",
+    "name": "Double neo",
+    "expected": "very hard",
+    "notes": "",
+    "start": [
+      230.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      230,
+      64,
+      2
+    ],
+    "bounds": [
+      224,
+      61,
+      -5,
+      232,
+      70,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "25-neo-3",
+    "section": "neo",
+    "name": "Triple neo",
+    "expected": "very hard",
+    "notes": "Wiki: like a 4.2+0.25 straight jump.",
+    "start": [
+      240.5,
+      64.0,
+      -4.5,
+      0.0
+    ],
+    "goal": [
+      240,
+      64,
+      3
+    ],
+    "bounds": [
+      234,
+      61,
+      -7,
+      242,
+      70,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "26-neup",
+    "section": "neo",
+    "name": "1-block neo landing one up",
+    "expected": "very hard",
+    "notes": "",
+    "start": [
+      250.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      250,
+      65,
+      1
+    ],
+    "bounds": [
+      244,
+      61,
+      -5,
+      252,
+      70,
+      3
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "27-pane-neo",
+    "section": "neo",
+    "name": "1-block neo around a glass-pane wall",
+    "expected": "very hard",
+    "notes": "Thin wall, shorter detour.",
+    "start": [
+      260.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      260,
+      64,
+      1
+    ],
+    "bounds": [
+      254,
+      61,
+      -5,
+      262,
+      70,
+      3
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "28-fence-up",
+    "section": "landing",
+    "name": "Onto a fence, 2-block gap, +0.5",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      270.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      270,
+      64,
+      2
+    ],
+    "bounds": [
+      268,
+      61,
+      -5,
+      272,
+      66,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "29-fence-line",
+    "section": "landing",
+    "name": "Run along a fence line, 2-block gap to a fence",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      280.5,
+      65.5,
+      -3.5,
+      0.0
+    ],
+    "goal": [
+      280,
+      65,
+      2
+    ],
+    "bounds": [
+      278,
+      62,
+      -6,
+      282,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "30-wall",
+    "section": "landing",
+    "name": "Onto a cobblestone wall, 2-block gap, +0.5",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      290.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      290,
+      64,
+      2
+    ],
+    "bounds": [
+      288,
+      61,
+      -5,
+      292,
+      66,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "31-pane",
+    "section": "landing",
+    "name": "Onto a glass pane, 2-block gap",
+    "expected": "normal",
+    "notes": "83-96% slack in line.",
+    "start": [
+      300.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      300,
+      64,
+      2
+    ],
+    "bounds": [
+      298,
+      61,
+      -5,
+      302,
+      66,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "32-pane-line",
+    "section": "landing",
+    "name": "Run along a pane line, 2-block gap to a pane",
+    "expected": "hard",
+    "notes": "",
+    "start": [
+      310.5,
+      65.0,
+      -3.5,
+      0.0
+    ],
+    "goal": [
+      310,
+      65,
+      2
+    ],
+    "bounds": [
+      308,
+      62,
+      -6,
+      312,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "33-bars",
+    "section": "landing",
+    "name": "Onto iron bars, 3-block gap",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      320.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      320,
+      64,
+      3
+    ],
+    "bounds": [
+      318,
+      61,
+      -5,
+      322,
+      66,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "34-chain-block",
+    "section": "landing",
+    "name": "Onto a chain, 2-block gap",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      330.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      330,
+      64,
+      2
+    ],
+    "bounds": [
+      328,
+      61,
+      -5,
+      332,
+      66,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "35-end-rod",
+    "section": "landing",
+    "name": "Onto an end rod, 2-block gap, +1",
+    "expected": "hard",
+    "notes": "",
+    "start": [
+      340.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      340,
+      65,
+      2
+    ],
+    "bounds": [
+      338,
+      61,
+      -5,
+      342,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "36-trapdoor",
+    "section": "landing",
+    "name": "Onto a closed trapdoor, 3-block gap",
+    "expected": "easy",
+    "notes": "",
+    "start": [
+      350.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      350,
+      64,
+      3
+    ],
+    "bounds": [
+      348,
+      61,
+      -5,
+      352,
+      67,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "37-slab",
+    "section": "landing",
+    "name": "Onto a slab on a block, 2-block gap, +0.5",
+    "expected": "easy",
+    "notes": "",
+    "start": [
+      360.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      360,
+      64,
+      2
+    ],
+    "bounds": [
+      358,
+      61,
+      -5,
+      362,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "38-too-high",
+    "section": "landing",
+    "name": "Onto a slab on two blocks, 1-block gap, +1.5",
+    "expected": "impossible",
+    "notes": "Control: higher than a jump.",
+    "start": [
+      370.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      370,
+      65,
+      1
+    ],
+    "bounds": [
+      368,
+      61,
+      -5,
+      372,
+      68,
+      3
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "39-stairs",
+    "section": "landing",
+    "name": "Onto stairs, 3-block gap",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      380.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      380,
+      65,
+      3
+    ],
+    "bounds": [
+      378,
+      61,
+      -5,
+      382,
+      67,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "40-carpet",
+    "section": "landing",
+    "name": "Onto a carpet, 3-block gap",
+    "expected": "easy",
+    "notes": "",
+    "start": [
+      390.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      390,
+      64,
+      3
+    ],
+    "bounds": [
+      388,
+      61,
+      -5,
+      392,
+      67,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "41-snow-4",
+    "section": "landing",
+    "name": "Onto 4 snow layers, 3-block gap",
+    "expected": "easy",
+    "notes": "",
+    "start": [
+      400.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      400,
+      64,
+      3
+    ],
+    "bounds": [
+      398,
+      61,
+      -5,
+      402,
+      67,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "42-snow-1",
+    "section": "landing",
+    "name": "Onto 1 snow layer (no hitbox), 3-block gap",
+    "expected": "easy",
+    "notes": "Lands on the block under it.",
+    "start": [
+      410.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      410,
+      64,
+      3
+    ],
+    "bounds": [
+      408,
+      61,
+      -5,
+      412,
+      67,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "43-snow-8",
+    "section": "landing",
+    "name": "Onto 8 snow layers, 2-block gap",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      420.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      420,
+      64,
+      2
+    ],
+    "bounds": [
+      418,
+      61,
+      -5,
+      422,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "44-head",
+    "section": "landing",
+    "name": "Onto a mob head, 2-block gap",
+    "expected": "hard",
+    "notes": "",
+    "start": [
+      430.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      430,
+      64,
+      2
+    ],
+    "bounds": [
+      428,
+      61,
+      -5,
+      432,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "45-lantern",
+    "section": "landing",
+    "name": "Onto a lantern, 2-block gap",
+    "expected": "hard",
+    "notes": "",
+    "start": [
+      440.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      440,
+      64,
+      2
+    ],
+    "bounds": [
+      438,
+      61,
+      -5,
+      442,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "46-flower-pot",
+    "section": "landing",
+    "name": "Onto a flower pot, 2-block gap",
+    "expected": "hard",
+    "notes": "",
+    "start": [
+      450.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      450,
+      64,
+      2
+    ],
+    "bounds": [
+      448,
+      61,
+      -5,
+      452,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "47-candle",
+    "section": "landing",
+    "name": "Onto a single candle, 1-block gap",
+    "expected": "very hard",
+    "notes": "2 pixels wide.",
+    "start": [
+      460.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      460,
+      64,
+      1
+    ],
+    "bounds": [
+      458,
+      61,
+      -5,
+      462,
+      67,
+      3
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "48-bed",
+    "section": "landing",
+    "name": "Onto a bed, 3-block gap",
+    "expected": "easy",
+    "notes": "Beds bounce you a little.",
+    "start": [
+      470.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      470,
+      64,
+      3
+    ],
+    "bounds": [
+      468,
+      61,
+      -5,
+      472,
+      67,
+      6
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "49-ladder-jump",
+    "section": "climb",
+    "name": "Jump onto a ladder and climb to the top",
+    "expected": "normal",
+    "notes": "Sneak on arrival is not in the moves yet.",
+    "start": [
+      480.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      480,
+      67,
+      3
+    ],
+    "bounds": [
+      478,
+      61,
+      -5,
+      482,
+      69,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "50-vine-jump",
+    "section": "climb",
+    "name": "Jump onto vines and climb to the top",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      490.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      490,
+      67,
+      3
+    ],
+    "bounds": [
+      488,
+      61,
+      -5,
+      492,
+      69,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "51-ladder",
+    "section": "climb",
+    "name": "Climb a ladder from the ground",
+    "expected": "easy",
+    "notes": "",
+    "start": [
+      500.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      500,
+      68,
+      1
+    ],
+    "bounds": [
+      498,
+      61,
+      -5,
+      502,
+      70,
+      3
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "52-scaffolding",
+    "section": "climb",
+    "name": "Climb a scaffolding tower",
+    "expected": "easy",
+    "notes": "",
+    "start": [
+      510.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      510,
+      68,
+      1
+    ],
+    "bounds": [
+      508,
+      61,
+      -5,
+      512,
+      70,
+      3
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "53-slime",
+    "section": "bounce",
+    "name": "Drop 4 onto slime and bounce onto a +1 block",
+    "expected": "unknown",
+    "notes": "",
+    "start": [
+      520.5,
+      68.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      520,
+      65,
+      6
+    ],
+    "bounds": [
+      518,
+      61,
+      -5,
+      522,
+      70,
+      8
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "54-water-drop",
+    "section": "bounce",
+    "name": "Jump off a 20-block ledge into water and swim out",
+    "expected": "easy",
+    "notes": "Water cancels fall damage.",
+    "start": [
+      530.5,
+      84.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      530,
+      64,
+      5
+    ],
+    "bounds": [
+      526,
+      59,
+      -5,
+      534,
+      86,
+      7
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "55-hay",
+    "section": "bounce",
+    "name": "Drop 10 onto a hay bale",
+    "expected": "normal",
+    "notes": "Hay cuts fall damage to 20%; allowed 3 hearts.",
+    "start": [
+      540.5,
+      74.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      540,
+      64,
+      2
+    ],
+    "bounds": [
+      538,
+      61,
+      -5,
+      542,
+      76,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 6
+  },
+  {
+    "id": "56-cobweb",
+    "section": "bounce",
+    "name": "Drop 10 into a cobweb",
+    "expected": "normal",
+    "notes": "Cobweb stops the fall.",
+    "start": [
+      550.5,
+      74.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      550,
+      64,
+      2
+    ],
+    "bounds": [
+      548,
+      61,
+      -5,
+      552,
+      76,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "57-ice-5b",
+    "section": "floor",
+    "name": "5-block gap after a packed-ice run-up",
+    "expected": "unknown",
+    "notes": "",
+    "start": [
+      560.5,
+      64.0,
+      -9.5,
+      0.0
+    ],
+    "goal": [
+      560,
+      64,
+      5
+    ],
+    "bounds": [
+      558,
+      61,
+      -12,
+      562,
+      66,
+      7
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "58-blue-ice-5b",
+    "section": "floor",
+    "name": "5-block gap after a blue-ice run-up",
+    "expected": "unknown",
+    "notes": "",
+    "start": [
+      570.5,
+      64.0,
+      -9.5,
+      0.0
+    ],
+    "goal": [
+      570,
+      64,
+      5
+    ],
+    "bounds": [
+      568,
+      61,
+      -12,
+      572,
+      66,
+      7
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "59-soul-sand",
+    "section": "floor",
+    "name": "2-block gap after a soul-sand run-up",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      580.5,
+      63.875,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      580,
+      64,
+      2
+    ],
+    "bounds": [
+      578,
+      61,
+      -5,
+      582,
+      66,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "60-honey",
+    "section": "floor",
+    "name": "1-block gap after a honey run-up",
+    "expected": "normal",
+    "notes": "Honey halves the jump.",
+    "start": [
+      590.5,
+      63.9375,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      590,
+      64,
+      1
+    ],
+    "bounds": [
+      588,
+      61,
+      -5,
+      592,
+      66,
+      3
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "61-6-5",
+    "section": "drop",
+    "name": "6-block gap, 5 down",
+    "expected": "very hard",
+    "notes": "7% slack; 3 HP of fall damage.",
+    "start": [
+      600.5,
+      64.0,
+      -4.5,
+      0.0
+    ],
+    "goal": [
+      600,
+      59,
+      6
+    ],
+    "bounds": [
+      598,
+      56,
+      -7,
+      602,
+      66,
+      8
+    ],
+    "ignoreFall": true,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "62-7-10",
+    "section": "drop",
+    "name": "7-block gap, 10 down",
+    "expected": "hard",
+    "notes": "8 HP of fall damage.",
+    "start": [
+      610.5,
+      64.0,
+      -4.5,
+      0.0
+    ],
+    "goal": [
+      610,
+      54,
+      7
+    ],
+    "bounds": [
+      608,
+      51,
+      -7,
+      612,
+      66,
+      9
+    ],
+    "ignoreFall": true,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "63-9-20",
+    "section": "drop",
+    "name": "9-block gap, 20 down",
+    "expected": "hard",
+    "notes": "18 HP of fall damage.",
+    "start": [
+      620.5,
+      64.0,
+      -4.5,
+      0.0
+    ],
+    "goal": [
+      620,
+      44,
+      9
+    ],
+    "bounds": [
+      618,
+      41,
+      -7,
+      622,
+      66,
+      11
+    ],
+    "ignoreFall": true,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "64-11-30",
+    "section": "drop",
+    "name": "11-block gap, 30 down",
+    "expected": "very hard",
+    "notes": "Deadly without water; fall damage off here.",
+    "start": [
+      630.5,
+      64.0,
+      -4.5,
+      0.0
+    ],
+    "goal": [
+      630,
+      34,
+      11
+    ],
+    "bounds": [
+      628,
+      31,
+      -7,
+      632,
+      66,
+      13
+    ],
+    "ignoreFall": true,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "65-stairs-up",
+    "section": "momentum",
+    "name": "Run up stairs, then a 3-block gap",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      640.5,
+      64.0,
+      -3.5,
+      0.0
+    ],
+    "goal": [
+      640,
+      65,
+      3
+    ],
+    "bounds": [
+      638,
+      61,
+      -6,
+      642,
+      67,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "66-backwall-3b",
+    "section": "momentum",
+    "name": "Backwalled 1-block run-up, 3-block gap",
+    "expected": "easy",
+    "notes": "",
+    "start": [
+      650.5,
+      64.0,
+      -0.5,
+      0.0
+    ],
+    "goal": [
+      650,
+      64,
+      3
+    ],
+    "bounds": [
+      647,
+      61,
+      -4,
+      653,
+      69,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  }
+]

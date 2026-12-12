@@ -1,0 +1,247 @@
+package io.github.svgbml.minepather;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import io.github.svgbml.minepather.core.plan.Goal;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import net.minecraft.core.BlockPos;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.world.phys.Vec3;
+//? if >=1.21.11 {
+/*import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+*///?} else {
+import net.minecraft.client.renderer.RenderType;
+//?}
+
+import java.util.List;
+
+/**
+ * Draws the route in the world, as Baritone does: a line along the feet positions the plan predicts (the rest of
+ * the plan being walked, or the whole path #path found), a glowing green box on the goal and yellow ones on the
+ * checkpoints still to come. Coordinates are made relative to the camera in doubles, so nothing jitters far out.
+ */
+final class PathRender {
+    private PathRender() {
+    }
+
+    static void render(PoseStack ps) {
+        Driver d = MinePatherClient.DRIVER;
+        List<double[]> path = d.pathToDraw();
+        List<Goal> goals = d.goalsToDraw();
+        LongOpenHashSet barriers = Barriers.on ? Barriers.solid : null;
+        if (barriers != null && barriers.isEmpty()) barriers = null;
+        if ((path == null || path.size() < 2) && goals.isEmpty() && barriers == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        Vec3 cam = Compat.camera(mc);
+        MultiBufferSource.BufferSource bs = mc.renderBuffers().bufferSource();
+        PoseStack.Pose pose = ps.last();
+        // before 1.20.5 the model-view matrix still holds the camera turn here, which the pose already has: clear it
+        //? if <1.17 {
+        /*com.mojang.blaze3d.systems.RenderSystem.pushMatrix();
+        com.mojang.blaze3d.systems.RenderSystem.loadIdentity();
+        *///?} elif <1.20.5 {
+        PoseStack view = com.mojang.blaze3d.systems.RenderSystem.getModelViewStack();
+        view.pushPose();
+        view.setIdentity();
+        com.mojang.blaze3d.systems.RenderSystem.applyModelViewMatrix();
+        //?}
+
+        // the boxes "glow": a see-through fill that slowly pulses, under a solid outline
+        float pulse = 0.18f + 0.1f * (float) Math.sin(System.currentTimeMillis() / 300.0);
+        VertexConsumer q = bs.getBuffer(quads());
+        for (int i = 0; i < goals.size(); i++) {
+            float[] c = colour(i == goals.size() - 1);
+            fill(q, pose, box(goals.get(i), cam), c[0], c[1], c[2], pulse);
+        }
+        if (path != null) ribbon(q, pose, path, Math.max(1, d.pathFrom() + 1), cam);
+        if (barriers != null) barrierGlow(q, pose, barriers, cam);
+        bs.endBatch(quads());
+
+        VertexConsumer lines = bs.getBuffer(lines());
+        for (int i = 0; i < goals.size(); i++) {
+            float[] c = colour(i == goals.size() - 1);
+            outline(lines, pose, box(goals.get(i), cam), c[0], c[1], c[2]);
+        }
+        if (barriers != null) barrierEdges(lines, pose, barriers, cam);
+        if (path != null) {
+            for (int i = Math.max(1, d.pathFrom() + 1); i < path.size(); i++) {
+                double[] a = path.get(i - 1), b = path.get(i);
+                line(lines, pose, (float) (a[0] - cam.x), (float) (a[1] - cam.y + 0.05), (float) (a[2] - cam.z),
+                        (float) (b[0] - cam.x), (float) (b[1] - cam.y + 0.05), (float) (b[2] - cam.z), 0.33f, 0.85f, 1f);
+            }
+        }
+        bs.endBatch(lines());
+        //? if <1.17 {
+        /*com.mojang.blaze3d.systems.RenderSystem.popMatrix();
+        *///?} elif <1.20.5 {
+        view.popPose();
+        com.mojang.blaze3d.systems.RenderSystem.applyModelViewMatrix();
+        //?}
+    }
+
+    // ---- what changes between versions: the render types and how a vertex is written
+
+    private static RenderType quads() {
+        // faces must not write depth, or the barrier markers inside them (drawn later from 1.21.2 on) get hidden
+        //? if >=1.21.11 {
+        /*return RenderTypes.debugQuads();
+        *///?} elif >=1.21 {
+        /*return RenderType.debugStructureQuads();
+        *///?} elif >=1.20 {
+        return RenderType.debugQuads();
+        //?} else {
+        /*return RenderType.lightning();
+        *///?}
+    }
+
+    private static RenderType lines() {
+        //? if >=1.21.11 {
+        /*return RenderTypes.lines();
+        *///?} else {
+        return RenderType.lines();
+        //?}
+    }
+
+    private static void vertex(VertexConsumer v, PoseStack.Pose pose, float x, float y, float z, float r, float g, float b, float a) {
+        //? if >=1.21 {
+        /*v.addVertex(pose, x, y, z).setColor(r, g, b, a);
+        *///?} else {
+        v.vertex(pose.pose(), x, y, z).color(r, g, b, a).endVertex();
+        //?}
+    }
+
+    private static void lineVertex(VertexConsumer v, PoseStack.Pose pose, float x, float y, float z, float r, float g, float b,
+                                   float nx, float ny, float nz) {
+        //? if >=1.21.11 {
+        /*v.addVertex(pose, x, y, z).setColor(r, g, b, 1f).setNormal(pose, nx, ny, nz).setLineWidth(2f);
+        *///?} elif >=1.21 {
+        /*v.addVertex(pose, x, y, z).setColor(r, g, b, 1f).setNormal(pose, nx, ny, nz);
+        *///?} elif >=1.20.5 {
+        /*v.vertex(pose, x, y, z).color(r, g, b, 1f).normal(pose, nx, ny, nz).endVertex();
+        *///?} elif >=1.17 {
+        v.vertex(pose.pose(), x, y, z).color(r, g, b, 1f).normal(pose.normal(), nx, ny, nz).endVertex();
+        //?} else {
+        /*v.vertex(pose.pose(), x, y, z).color(r, g, b, 1f).endVertex();
+        *///?}
+    }
+
+    // ---- the shapes
+
+    private static void line(VertexConsumer v, PoseStack.Pose pose, float ax, float ay, float az, float bx, float by, float bz,
+                             float r, float g, float b) {
+        float nx = bx - ax, ny = by - ay, nz = bz - az, len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (len < 1e-4f) return;
+        nx /= len;
+        ny /= len;
+        nz /= len;
+        lineVertex(v, pose, ax, ay, az, r, g, b, nx, ny, nz);
+        lineVertex(v, pose, bx, by, bz, r, g, b, nx, ny, nz);
+    }
+
+    /** The 12 edges of a box {x0, y0, z0, x1, y1, z1}. */
+    private static void outline(VertexConsumer v, PoseStack.Pose pose, float[] k, float r, float g, float b) {
+        float[] xs = {k[0], k[3]}, ys = {k[1], k[4]}, zs = {k[2], k[5]};
+        for (float y : ys)
+            for (float z : zs) line(v, pose, k[0], y, z, k[3], y, z, r, g, b);
+        for (float x : xs)
+            for (float z : zs) line(v, pose, x, k[1], z, x, k[4], z, r, g, b);
+        for (float x : xs)
+            for (float y : ys) line(v, pose, x, y, k[2], x, y, k[5], r, g, b);
+    }
+
+    private static final boolean[] ALL = {true, true, true, true, true, true};
+
+    /** The 6 faces of a box, see-through. */
+    private static void fill(VertexConsumer v, PoseStack.Pose pose, float[] k, float r, float g, float b, float a) {
+        fill(v, pose, k, r, g, b, a, ALL);
+    }
+
+    /** The faces of a box that {@code show} marks (bottom, top, north, south, west, east), see-through. */
+    private static void fill(VertexConsumer v, PoseStack.Pose pose, float[] k, float r, float g, float b, float a,
+                             boolean[] show) {
+        float x0 = k[0], y0 = k[1], z0 = k[2], x1 = k[3], y1 = k[4], z1 = k[5];
+        float[][] faces = {
+                {x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1}, // bottom
+                {x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0}, // top
+                {x0, y0, z0, x0, y1, z0, x1, y1, z0, x1, y0, z0}, // north
+                {x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1}, // south
+                {x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0}, // west
+                {x1, y0, z0, x1, y1, z0, x1, y1, z1, x1, y0, z1}, // east
+        };
+        for (int s = 0; s < 6; s++)
+            if (show[s])
+                for (int i = 0; i < 12; i += 3) vertex(v, pose, faces[s][i], faces[s][i + 1], faces[s][i + 2], r, g, b, a);
+    }
+
+    /** Width of the band along the path, in blocks. */
+    static final float WIDTH = 0.16f;
+
+    /**
+     * The path as a band {@link #WIDTH} wide that turns its face to the camera (a line has a fixed thin width on
+     * screen): a quad per segment, its sides out across the segment and the line of sight.
+     */
+    private static void ribbon(VertexConsumer q, PoseStack.Pose pose, List<double[]> path, int from, Vec3 cam) {
+        float r = 0.33f, g = 0.85f, b = 1f, a = 0.55f;
+        for (int i = from; i < path.size(); i++) {
+            double[] p0 = path.get(i - 1), p1 = path.get(i);
+            float ax = (float) (p0[0] - cam.x), ay = (float) (p0[1] - cam.y + 0.05), az = (float) (p0[2] - cam.z);
+            float bx = (float) (p1[0] - cam.x), by = (float) (p1[1] - cam.y + 0.05), bz = (float) (p1[2] - cam.z);
+            float dx = bx - ax, dy = by - ay, dz = bz - az;
+            if (dx * dx + dy * dy + dz * dz < 1e-8f) continue;
+            // the camera is at 0 0 0: the side is across both the segment and the way to its middle
+            float vx = (ax + bx) / 2, vy = (ay + by) / 2, vz = (az + bz) / 2;
+            float sx = dy * vz - dz * vy, sy = dz * vx - dx * vz, sz = dx * vy - dy * vx;
+            float sl = (float) Math.sqrt(sx * sx + sy * sy + sz * sz);
+            if (sl < 1e-6f) continue; // looking straight along it
+            float k = WIDTH / 2 / sl;
+            sx *= k;
+            sy *= k;
+            sz *= k;
+            vertex(q, pose, ax + sx, ay + sy, az + sz, r, g, b, a);
+            vertex(q, pose, ax - sx, ay - sy, az - sz, r, g, b, a);
+            vertex(q, pose, bx - sx, by - sy, bz - sz, r, g, b, a);
+            vertex(q, pose, bx + sx, by + sy, bz + sz, r, g, b, a);
+        }
+    }
+
+    // ---- show barriers: a faint red box on each barrier's hitbox, under the game's own marker (see Barriers)
+
+    /** The six neighbours {dx, dy, dz}, in the face order of {@link #fill}: bottom, top, north, south, west, east. */
+    private static final int[][] SIDES = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
+
+    /** See-through faces, leaving out the faces between two barriers, so a wall glows as one wall. */
+    private static void barrierGlow(VertexConsumer q, PoseStack.Pose pose, LongOpenHashSet barriers, Vec3 cam) {
+        boolean[] show = new boolean[6];
+        for (long at : barriers) {
+            int x = BlockPos.getX(at), y = BlockPos.getY(at), z = BlockPos.getZ(at);
+            for (int s = 0; s < 6; s++)
+                show[s] = !barriers.contains(BlockPos.asLong(x + SIDES[s][0], y + SIDES[s][1], z + SIDES[s][2]));
+            fill(q, pose, blockBox(x, y, z, cam), 1f, 0.3f, 0.3f, 0.12f, show);
+        }
+    }
+
+    private static void barrierEdges(VertexConsumer v, PoseStack.Pose pose, LongOpenHashSet barriers, Vec3 cam) {
+        for (long at : barriers)
+            outline(v, pose, blockBox(BlockPos.getX(at), BlockPos.getY(at), BlockPos.getZ(at), cam), 0.85f, 0.25f, 0.25f);
+    }
+
+    private static float[] blockBox(int x, int y, int z, Vec3 cam) {
+        float e = 0.002f;
+        return new float[]{(float) (x - cam.x) - e, (float) (y - cam.y) - e, (float) (z - cam.z) - e,
+                (float) (x + 1 - cam.x) + e, (float) (y + 1 - cam.y) + e, (float) (z + 1 - cam.z) + e};
+    }
+
+    /** Green for the goal, yellow for a checkpoint. */
+    private static float[] colour(boolean goal) {
+        return goal ? new float[]{0.33f, 1f, 0.4f} : new float[]{1f, 0.85f, 0.25f};
+    }
+
+    /** The block the feet end up in, a hair bigger so its faces don't flicker against the world; camera-relative. */
+    private static float[] box(Goal g, Vec3 cam) {
+        float e = 0.002f;
+        return new float[]{(float) (g.x() - cam.x) - e, (float) (g.y() - cam.y) - e, (float) (g.z() - cam.z) - e,
+                (float) (g.x() + 1 - cam.x) + e, (float) (g.y() + 1 - cam.y) + e, (float) (g.z() + 1 - cam.z) + e};
+    }
+}

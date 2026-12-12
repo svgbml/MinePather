@@ -1,0 +1,461 @@
+package io.github.svgbml.minepather;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.brigadier.arguments.BoolArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.svgbml.minepather.core.io.MapFile;
+import io.github.svgbml.minepather.core.plan.Goal;
+import net.fabricmc.api.ClientModInitializer;
+//? if >=1.19 {
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+//?} else {
+/*import net.fabricmc.fabric.api.client.command.v1.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v1.FabricClientCommandSource;
+*///?}
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.levelgen.Heightmap;
+
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+
+//? if >=1.19 {
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+//?} else {
+/*import static net.fabricmc.fabric.api.client.command.v1.ClientCommandManager.argument;
+import static net.fabricmc.fabric.api.client.command.v1.ClientCommandManager.literal;
+*///?}
+
+public final class MinePatherClient implements ClientModInitializer {
+    static final Driver DRIVER = new Driver();
+
+    /** Chat messages starting with this run a MinePather command and never reach the server, like Baritone's "#". */
+    public static final String PREFIX = "#";
+    /** Chunks the K key saves around you; set with the slider in the settings screen. */
+    static int exportRadius = 4;
+    static KeyMapping menuKey, stopKey, exportKey, pathKey, barrierKey;
+
+    static final String HELP = String.join(System.lineSeparator(),
+            "Commands (type them in chat as #path ... or /pk path ...):",
+            "path <x> <y> <z> | <x> <z>: find the route and draw it, without walking it",
+            "keys (Options > Controls > Key Binds > MinePather): H draws the path to the block you look at, X stops, M opens the menu, B shows barriers",
+            "path clear: hide the drawn path",
+            "checkpoint add <x> <y> <z> | here: path passes these in order first",
+            "checkpoint list | clear | remove <number>",
+            "stop: stop a path search and hide the path",
+            "ignorefall <true or false>: treat falls as harmless",
+            "barriers [true or false]: mark barriers, light blocks and structure voids near you, as when you hold a barrier",
+            "export <radius>: save the blocks around you for the offline lab (radius up to 256)",
+            "export <x1> <y1> <z1> <x2> <y2> <z2>: save the area between two corners (any size)",
+            "export chunks [radius]: save whole loaded chunks around you (default 4, up to 32 chunks)",
+            "export chunks <radius> <below> <above>: the same, only from <below> blocks under your feet to <above> over them",
+            "export cancel: stop an export in progress (a big one is read over many ticks)",
+            "hitboxes: check the built-in block shapes against the game");
+
+    @Override
+    public void onInitializeClient() {
+        ClientTickEvents.START_CLIENT_TICK.register(DRIVER::tick);
+        // before 1.19.3 there is no chat event: mixin.ChatMixin calls chat() instead
+        //? if >=1.19.3
+        net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.ALLOW_CHAT.register(MinePatherClient::chat);
+        // K by default; change it under Options > Controls > Key Binds > MinePather
+        exportKey = Compat.key("key.minepather.export_chunks", org.lwjgl.glfw.GLFW.GLFW_KEY_K);
+        menuKey = Compat.key("key.minepather.open_menu", org.lwjgl.glfw.GLFW.GLFW_KEY_M);
+        stopKey = Compat.key("key.minepather.stop", org.lwjgl.glfw.GLFW.GLFW_KEY_X);
+        // no typing: look at a block and press a key
+        pathKey = Compat.key("key.minepather.path_look", org.lwjgl.glfw.GLFW.GLFW_KEY_H);
+        barrierKey = Compat.key("key.minepather.barriers", org.lwjgl.glfw.GLFW.GLFW_KEY_B);
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            if (exporting != null) exporting.tick(mc);
+            while (exportKey.consumeClick()) {
+                if (mc.player != null) run("export chunks " + exportRadius);
+            }
+            while (menuKey.consumeClick()) {
+                if (mc.player != null && mc.screen == null) mc.setScreen(new Screens.Menu(null));
+            }
+            while (stopKey.consumeClick()) {
+                if (DRIVER.busy()) run("stop");
+            }
+            while (pathKey.consumeClick()) lookGoal(mc, true);
+            while (barrierKey.consumeClick()) {
+                Barriers.toggle();
+                if (mc.player != null)
+                    mc.player.displayClientMessage(Compat.text("Barriers " + (Barriers.on ? "shown" : "hidden")), true);
+            }
+            Barriers.tick(mc);
+        });
+        HudRenderCallback.EVENT.register((g, tickDelta) -> Screens.hud(new Gfx(g)));
+        //? if >=1.21.9 {
+        /*net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents.END_MAIN.register(ctx -> PathRender.render(ctx.matrices()));
+        *///?} else {
+        net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.LAST.register(ctx -> PathRender.render(ctx.matrixStack()));
+        //?}
+        //? if >=1.19 {
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registry) -> commands(dispatcher));
+        //?} else {
+        /*commands(ClientCommandManager.DISPATCHER);
+        *///?}
+    }
+
+    /** The client command tree to run #... and /pk ... against. */
+    public static com.mojang.brigadier.CommandDispatcher<FabricClientCommandSource> dispatcher() {
+        //? if >=1.19 {
+        return ClientCommandManager.getActiveDispatcher();
+        //?} else {
+        /*return ClientCommandManager.DISPATCHER;
+        *///?}
+    }
+
+    private static void commands(com.mojang.brigadier.CommandDispatcher<FabricClientCommandSource> dispatcher) {
+        var pk = literal("pk");
+        dispatcher.register(pk
+                .executes(MinePatherClient::help)
+                .then(literal("help").executes(MinePatherClient::help))
+                .then(literal("path")
+                        .then(literal("clear").executes(c -> {
+                            DRIVER.stop("path cleared");
+                            return 1;
+                        }))
+                        .then(argument("x", IntegerArgumentType.integer())
+                                .then(argument("y_or_z", IntegerArgumentType.integer())
+                                        .executes(c -> gotoTop(c, i(c, "x"), i(c, "y_or_z"), true))
+                                        .then(argument("z", IntegerArgumentType.integer()).executes(c -> {
+                                            DRIVER.preview(new Goal(i(c, "x"), i(c, "y_or_z"), i(c, "z")));
+                                            return 1;
+                                        })))))
+                .then(literal("checkpoint")
+                        .then(literal("add").then(argument("x", IntegerArgumentType.integer())
+                                .then(argument("y", IntegerArgumentType.integer()).then(argument("z", IntegerArgumentType.integer())
+                                        .executes(c -> addCheckpoint(c, new Goal(i(c, "x"), i(c, "y"), i(c, "z"))))))))
+                        .then(literal("here").executes(c -> {
+                            LocalPlayer p = player(c);
+                            return addCheckpoint(c, new Goal(Compat.blockX(p), Compat.blockY(p), Compat.blockZ(p)));
+                        }))
+                        .then(literal("list").executes(MinePatherClient::listCheckpoints))
+                        .then(literal("clear").executes(c -> {
+                            DRIVER.checkpoints.clear();
+                            c.getSource().sendFeedback(Compat.text("[MinePather] checkpoints cleared"));
+                            return 1;
+                        }))
+                        .then(literal("remove").then(argument("number", IntegerArgumentType.integer(1)).executes(c -> {
+                            int n = i(c, "number");
+                            if (n > DRIVER.checkpoints.size()) {
+                                c.getSource().sendError(Compat.text("[MinePather] there are " + DRIVER.checkpoints.size() + " checkpoints"));
+                                return 0;
+                            }
+                            Goal removed = DRIVER.checkpoints.remove(n - 1);
+                            c.getSource().sendFeedback(Compat.text("[MinePather] removed checkpoint " + n + ": " + removed));
+                            return 1;
+                        }))))
+                .then(literal("stop").executes(c -> {
+                    DRIVER.stop("stopped");
+                    return 1;
+                }))
+                .then(literal("barriers").executes(c -> barriers(c.getSource(), !Barriers.on))
+                        .then(argument("on", BoolArgumentType.bool())
+                                .executes(c -> barriers(c.getSource(), BoolArgumentType.getBool(c, "on")))))
+                .then(literal("ignorefall").then(argument("on", BoolArgumentType.bool()).executes(c -> {
+                    DRIVER.settings.ignoreFallDamage = BoolArgumentType.getBool(c, "on");
+                    c.getSource().sendFeedback(Compat.text("[MinePather] ignore fall damage: " + DRIVER.settings.ignoreFallDamage));
+                    return 1;
+                })))
+                .then(literal("hitboxes").executes(MinePatherClient::hitboxes))
+                .then(literal("export")
+                        .then(literal("cancel").executes(c -> {
+                            if (exporting == null) {
+                                c.getSource().sendError(Compat.text("[MinePather] no export in progress"));
+                                return 0;
+                            }
+                            exporting = null;
+                            c.getSource().sendFeedback(Compat.text("[MinePather] export cancelled"));
+                            return 1;
+                        }))
+                        .then(literal("chunks")
+                                .executes(c -> exportChunks(c, 4, -1, -1))
+                                .then(argument("radius", IntegerArgumentType.integer(0, MAX_EXPORT_CHUNKS))
+                                        .executes(c -> exportChunks(c, i(c, "radius"), -1, -1))
+                                        .then(argument("below", IntegerArgumentType.integer(0, 4096))
+                                                .then(argument("above", IntegerArgumentType.integer(0, 4096))
+                                                        .executes(c -> exportChunks(c, i(c, "radius"), i(c, "below"), i(c, "above")))))))
+                        // one number is a radius, six are two corners; one shared first argument keeps Brigadier unambiguous
+                        .then(argument("x1", IntegerArgumentType.integer()).executes(c -> {
+                            LocalPlayer p = player(c);
+                            int r = i(c, "x1");
+                            if (r < 1 || r > MAX_EXPORT_RADIUS) {
+                                c.getSource().sendError(Compat.text("[MinePather] radius must be 1 to " + MAX_EXPORT_RADIUS));
+                                return 0;
+                            }
+                            return export(c, Compat.blockX(p) - r, Compat.blockY(p) - r, Compat.blockZ(p) - r,
+                                    Compat.blockX(p) + r, Compat.blockY(p) + r, Compat.blockZ(p) + r);
+                        }).then(argument("y1", IntegerArgumentType.integer())
+                                .then(argument("z1", IntegerArgumentType.integer()).then(argument("x2", IntegerArgumentType.integer())
+                                        .then(argument("y2", IntegerArgumentType.integer()).then(argument("z2", IntegerArgumentType.integer())
+                                                .executes(c -> export(c, i(c, "x1"), i(c, "y1"), i(c, "z1"),
+                                                        i(c, "x2"), i(c, "y2"), i(c, "z2")))))))))));
+    }
+
+    /** Runs a command as if typed after # in chat, e.g. run("goto 1 2 3"). The screens' buttons use this. */
+    static void run(String command) {
+        chat(PREFIX + command);
+    }
+
+    /** Runs "#goto 1 2 3" as "/pk goto 1 2 3" on the client. Returns false so the message isn't sent. */
+    private static int barriers(FabricClientCommandSource source, boolean on) {
+        if (Barriers.on != on) Barriers.toggle();
+        source.sendFeedback(Compat.text("[MinePather] show barriers: " + on));
+        return 1;
+    }
+
+    public static boolean chat(String message) {
+        if (!message.startsWith(PREFIX)) return true;
+        Minecraft mc = Minecraft.getInstance();
+        String rest = message.substring(PREFIX.length()).trim();
+        if (mc.getConnection() == null) return false;
+        var source = (FabricClientCommandSource) mc.getConnection().getSuggestionsProvider();
+        try {
+            dispatcher().execute(rest.isEmpty() ? "pk" : "pk " + rest, source);
+        } catch (CommandSyntaxException e) {
+            source.sendError(Compat.text("[MinePather] " + e.getMessage() + ". Type #help for the commands."));
+        } catch (RuntimeException e) {
+            source.sendError(Compat.text("[MinePather] " + e));
+        }
+        return false;
+    }
+
+    private static int addCheckpoint(CommandContext<FabricClientCommandSource> c, Goal g) {
+        DRIVER.checkpoints.add(g);
+        c.getSource().sendFeedback(Compat.text("[MinePather] checkpoint " + DRIVER.checkpoints.size() + ": " + g));
+        return 1;
+    }
+
+    private static int listCheckpoints(CommandContext<FabricClientCommandSource> c) {
+        if (DRIVER.checkpoints.isEmpty()) {
+            c.getSource().sendFeedback(Compat.text("[MinePather] no checkpoints"));
+            return 1;
+        }
+        StringBuilder sb = new StringBuilder("[MinePather] checkpoints, in order:");
+        for (int k = 0; k < DRIVER.checkpoints.size(); k++) sb.append(System.lineSeparator()).append(k + 1).append(": ").append(DRIVER.checkpoints.get(k));
+        c.getSource().sendFeedback(Compat.text(sb.toString()));
+        return 1;
+    }
+
+    private static int help(CommandContext<FabricClientCommandSource> c) {
+        String version = FabricLoader.getInstance().getModContainer("minepather")
+                .map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("?");
+        c.getSource().sendFeedback(Compat.text("[MinePather " + version + "] " + HELP));
+        return 1;
+    }
+
+    /** goto x z (or path x z): stand on top of the highest block that stops movement at that column. */
+    private static int gotoTop(CommandContext<FabricClientCommandSource> c, int x, int z, boolean preview) {
+        var level = Minecraft.getInstance().level;
+        if (level == null || !level.hasChunk(x >> 4, z >> 4)) {
+            c.getSource().sendError(Compat.text("[MinePather] that chunk isn't loaded, so give a height: <x> <y> <z>"));
+            return 0;
+        }
+        Goal g = new Goal(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z), z);
+        DRIVER.preview(g);
+        return 1;
+    }
+
+    /** How far away (blocks) the block looked at can be. */
+    static final double LOOK_REACH = 192;
+
+    /** Goes to (or, with preview, only finds and draws the path to) the block the player looks at. */
+    private static void lookGoal(Minecraft mc, boolean preview) {
+        if (mc.player == null || mc.level == null || mc.screen != null) return;
+        Goal g = lookedAt(mc);
+        if (g == null) {
+            mc.player.displayClientMessage(Compat.text("[MinePather] not looking at a block (within "
+                    + (int) LOOK_REACH + " blocks, in loaded chunks)"), true);
+            return;
+        }
+        DRIVER.preview(g);
+    }
+
+    /**
+     * Where the feet go for the block looked at: on top of it (in it, for a slab, a carpet or a flower; the goal is
+     * the block the feet end up in). Looking at the side of a block with no room on top, the floor in front of that
+     * side instead.
+     */
+    static Goal lookedAt(Minecraft mc) {
+        var hit = mc.player.pick(LOOK_REACH, Compat.partialTick(mc), false);
+        if (!(hit instanceof net.minecraft.world.phys.BlockHitResult b) || hit.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK)
+            return null;
+        var level = mc.level;
+        net.minecraft.core.BlockPos pos = b.getBlockPos();
+        net.minecraft.core.BlockPos feet = feetOn(level, pos);
+        if (room(level, feet) || b.getDirection() == net.minecraft.core.Direction.UP) return new Goal(feet.getX(), feet.getY(), feet.getZ());
+        // no room on top (a wall under a ceiling): the floor in front of the face looked at, down to 16 below
+        net.minecraft.core.BlockPos at = pos.relative(b.getDirection());
+        for (int k = 0; k < 16 && at.getY() > Compat.minY(level); k++, at = at.below()) {
+            if (!room(level, at)) break;
+            net.minecraft.core.BlockPos under = at.below();
+            if (!level.getBlockState(under).getCollisionShape(level, under).isEmpty()) {
+                net.minecraft.core.BlockPos f = feetOn(level, under);
+                return new Goal(f.getX(), f.getY(), f.getZ());
+            }
+        }
+        return new Goal(feet.getX(), feet.getY(), feet.getZ());
+    }
+
+    /** The block the feet are in standing on top of pos: pos itself for a block lower than a full one. */
+    private static net.minecraft.core.BlockPos feetOn(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
+        var shape = level.getBlockState(pos).getCollisionShape(level, pos);
+        if (shape.isEmpty()) return pos; // a flower, tall grass: the feet stand in it
+        return pos.above((int) Math.floor(shape.max(net.minecraft.core.Direction.Axis.Y)));
+    }
+
+    /** Nothing to bump into where the feet and the head would be (the feet block may hold a slab's top half). */
+    private static boolean room(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos feet) {
+        net.minecraft.core.BlockPos head = feet.above();
+        var low = level.getBlockState(feet).getCollisionShape(level, feet);
+        return (low.isEmpty() || low.max(net.minecraft.core.Direction.Axis.Y) <= 0.5)
+                && level.getBlockState(head).getCollisionShape(level, head).isEmpty();
+    }
+
+    private static int i(CommandContext<FabricClientCommandSource> c, String name) {
+        return IntegerArgumentType.getInteger(c, name);
+    }
+
+    private static LocalPlayer player(CommandContext<FabricClientCommandSource> c) {
+        return c.getSource().getPlayer();
+    }
+
+    /** Checks the built-in shape library against every block state and writes .minecraft/minepather/hitboxes.txt. */
+    private static int hitboxes(CommandContext<FabricClientCommandSource> c) {
+        try {
+            HitboxScan scan = new HitboxScan().run();
+            Path file = FabricLoader.getInstance().getGameDir().resolve("minepather").resolve("hitboxes.txt");
+            scan.write(file);
+            c.getSource().sendFeedback(Compat.text("[MinePather] " + scan.states + " block states: " + scan.matched
+                    + " match, " + scan.mismatches.size() + " differ, " + scan.skipped + " skipped. Report: " + file));
+            return 1;
+        } catch (Exception e) {
+            c.getSource().sendError(Compat.text("[MinePather] hitbox scan failed: " + e));
+            return 0;
+        }
+    }
+
+    /** Saves every loaded chunk within r chunks of the player, full height. */
+    /** Largest export radius in blocks (a cube) and in chunks; corners take any size. */
+    static final int MAX_EXPORT_RADIUS = 256, MAX_EXPORT_CHUNKS = 32;
+    /** Time an export reads blocks per game tick: a big area is read over many ticks instead of freezing the game. */
+    static final long EXPORT_NANOS_PER_TICK = 20_000_000L;
+
+    /** below and above: the height band around the player's feet, or -1 for the whole build height. */
+    private static int exportChunks(CommandContext<FabricClientCommandSource> c, int r, int below, int above) {
+        var level = Minecraft.getInstance().level;
+        LocalPlayer p = player(c);
+        int cx = Compat.blockX(p) >> 4, cz = Compat.blockZ(p) >> 4, loaded = 0;
+        for (int x = cx - r; x <= cx + r; x++)
+            for (int z = cz - r; z <= cz + r; z++)
+                if (level.hasChunk(x, z)) loaded++;
+        int side = 2 * r + 1;
+        c.getSource().sendFeedback(Compat.text("[MinePather] " + loaded + " of " + side * side
+                + " chunks are loaded; unloaded ones are saved as air"));
+        int lo = below < 0 ? Compat.minY(level) : Compat.blockY(p) - below;
+        int hi = above < 0 ? Compat.maxY(level) : Compat.blockY(p) + above;
+        return export(c, (cx - r) * 16, lo, (cz - r) * 16, (cx + r) * 16 + 15, hi, (cz + r) * 16 + 15);
+    }
+
+    /** The export in progress, or null. */
+    private static Export exporting;
+
+    /**
+     * Saves the area to .minecraft/minepather/exports for the offline lab. Works on servers too. The blocks are read
+     * on the game thread, a slice every tick (see {@link #EXPORT_NANOS_PER_TICK}); the file is written on another.
+     */
+    private static int export(CommandContext<FabricClientCommandSource> c, int x1, int y1, int z1, int x2, int y2, int z2) {
+        var level = Minecraft.getInstance().level;
+        LocalPlayer p = player(c);
+        if (exporting != null) {
+            c.getSource().sendError(Compat.text("[MinePather] an export is already running (export cancel to stop it)"));
+            return 0;
+        }
+        int lo = Math.max(Math.min(y1, y2), Compat.minY(level)), hi = Math.min(Math.max(y1, y2), Compat.maxY(level));
+        if (lo > hi) {
+            c.getSource().sendError(Compat.text("[MinePather] that area is outside the build height"));
+            return 0;
+        }
+        int[] box = {Math.min(x1, x2), lo, Math.min(z1, z2), Math.max(x1, x2), hi, Math.max(z1, z2)};
+        long blocks = (long) (box[3] - box[0] + 1) * (box[4] - box[1] + 1) * (box[5] - box[2] + 1);
+        exporting = new Export(level, box, new double[]{p.getX(), p.getY(), p.getZ(), Compat.yaw(p)}, blocks);
+        c.getSource().sendFeedback(Compat.text(String.format(java.util.Locale.ROOT,
+                "[MinePather] exporting %dx%dx%d blocks (%.1f million)...", box[3] - box[0] + 1, box[4] - box[1] + 1,
+                box[5] - box[2] + 1, blocks / 1e6)));
+        return 1;
+    }
+
+    private static final class Export {
+        final net.minecraft.client.multiplayer.ClientLevel level;
+        final MapFile.Source source;
+        final MapFile.Builder builder;
+        final int[] box;
+        final double[] player;
+        final long blocks, started = System.nanoTime();
+        int shown;
+
+        Export(net.minecraft.client.multiplayer.ClientLevel level, int[] box, double[] player, long blocks) {
+            this.level = level;
+            this.source = Snapshot.source(level);
+            this.builder = new MapFile.Builder(box[0], box[1], box[2], box[3], box[4], box[5]);
+            this.box = box;
+            this.player = player;
+            this.blocks = blocks;
+        }
+
+        void tick(Minecraft mc) {
+            if (mc.level != level || mc.player == null) {
+                exporting = null; // left the world
+                return;
+            }
+            if (!builder.step(source, System.nanoTime() + EXPORT_NANOS_PER_TICK)) {
+                int pct = (int) (builder.progress() * 100);
+                if (blocks > 20_000_000 && pct / 10 > shown / 10) {
+                    shown = pct;
+                    mc.player.displayClientMessage(Compat.text("[MinePather] export " + pct + "%"), true);
+                }
+                return;
+            }
+            exporting = null;
+            MapFile m = builder.finish();
+            m.player = player;
+            m.commands = Snapshot.commands(level, box);
+            Path file = FabricLoader.getInstance().getGameDir().resolve("minepather").resolve("exports")
+                    .resolve("map-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".json");
+            double secs = (System.nanoTime() - started) / 1e9;
+            java.util.concurrent.CompletableFuture.runAsync(() -> {
+                String msg;
+                boolean saved;
+                try {
+                    m.write(file);
+                    saved = true;
+                    msg = String.format(java.util.Locale.ROOT, "[MinePather] exported %dx%dx%d blocks (%d block types) in %.0f s to %s",
+                            m.size[0], m.size[1], m.size[2], m.palette.size() - 1, secs, file);
+                } catch (Exception e) {
+                    saved = false;
+                    msg = "[MinePather] export failed: " + e.getMessage();
+                }
+                String text = msg;
+                boolean ok = saved;
+                mc.execute(() -> {
+                    if (mc.player != null) mc.player.displayClientMessage(Compat.text(text), false);
+                    if (ok) Driver.toast("Chunks saved", file.getFileName().toString());
+                });
+            });
+        }
+    }
+}
