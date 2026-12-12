@@ -155,22 +155,59 @@ public final class Lab {
     }
 
     /**
-     * The whole route the way the driver would run it, without playing it in the game: plans, plays each plan in
-     * the physics and plans on from its end, leg by leg. Returns the feet position at every tick, from the start;
-     * it ends short of the last goal when no way was found or {@code cancelled} turned true.
+     * The whole route the way a goto finds it before moving, without playing it in the game: leg by leg, plans,
+     * plays each plan in the physics and plans on from its end. Returns the feet position at every tick, from the
+     * start; it ends short of the last goal when no way was found or {@code cancelled} turned true.
      */
     public static List<double[]> preview(World w, int[] mb, PlayerSim start, List<Goal> legs, PlanSettings s,
                                          java.util.function.BooleanSupplier cancelled) {
-        PlayerSim replay = start.copy();
+        PlayerSim at = start.copy();
+        settle(at, 0); // the driver waits until the player stands still before its first plan
         List<double[]> path = new ArrayList<>();
-        path.add(new double[]{replay.x, replay.y, replay.z});
-        java.io.PrintStream quiet = new java.io.PrintStream(java.io.OutputStream.nullOutputStream());
-        long[] ahead = {0};
+        path.add(new double[]{at.x, at.y, at.z});
         for (Goal g : legs) {
-            playTo(w, mb, replay, g, s, false, 0, quiet, ahead, path, cancelled);
-            if (!g.reached(replay) || cancelled.getAsBoolean()) break;
+            at = wholeLeg(w, mb, at, g, s, path, cancelled);
+            if (!g.reached(at) || cancelled.getAsBoolean()) break;
         }
         return path;
+    }
+
+    /**
+     * One leg of {@link #preview}, like the driver's search for the whole route: each part is planned with the full
+     * budget from where the parts so far end, in the air too. A dead end (a search from there that gets nowhere)
+     * throws those parts away and searches again from the leg's start, with the step it was stuck on banned; the
+     * same search from the dead end itself would only find the same dead end. Adds the played ticks to path and
+     * returns the player where they end.
+     */
+    static PlayerSim wholeLeg(World w, int[] mb, PlayerSim from, Goal target, PlanSettings s, List<double[]> path,
+                              java.util.function.BooleanSupplier cancelled) {
+        DeadEnds dead = new DeadEnds();
+        s = s.copy();
+        s.deadEnds = dead.banned();
+        s.guides = new GuideCache();
+        int mark = path.size();
+        PlayerSim at = from.copy();
+        for (int round = 0, parts = 0; round <= MAX_REPLANS && parts < MAX_REPLANS && !cancelled.getAsBoolean(); round++) {
+            PlanSettings ps = s.copy();
+            ps.coarse = s.guides.coarse(w, mb, at, target, ps.maxSafeDrop(20), PlanArea.needsCoarse(mb, at, target, dead.margin()));
+            int[] box = s.guides.area(PlanArea.box(mb, at, target, dead.margin(), ps.coarse), target);
+            Plan plan = new Planner(w, box, target, ps, 20).plan(at.copy());
+            if (dead.retry(plan)) {
+                if (path.size() > mark) { // back to the leg's start
+                    path.subList(mark, path.size()).clear();
+                    at = from.copy();
+                    parts = 0;
+                }
+                continue;
+            }
+            for (Inputs in : plan.inputs()) {
+                at.tick(in);
+                path.add(new double[]{at.x, at.y, at.z});
+            }
+            parts++;
+            if (plan.complete() || plan.ticks() == 0 || target.reached(at)) break;
+        }
+        return at;
     }
 
     /** The driver lets go of the keys and waits (up to 20 ticks) until the player stands still. */
