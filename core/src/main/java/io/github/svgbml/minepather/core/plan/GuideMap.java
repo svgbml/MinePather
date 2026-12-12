@@ -182,6 +182,8 @@ final class GuideMap {
     }
 
     static final double DIAGONAL = Math.sqrt(2) - 1 + 0.01;
+    /** Highest rise that still has the flat reach (see plainReach). */
+    static final double FLAT_RISE = 0.6;
 
     final int x0, y0, z0, sx, sy, sz;
     /** The rough map of the wider area that rates the ways out of this one, or null. */
@@ -208,6 +210,8 @@ final class GuideMap {
     final double maxDrop;
     /** The effect levels it was made for. */
     final int jumpBoost, speed;
+    /** Ticks a unit of {@link Hardness} costs; 0 to judge by time alone. */
+    final double hardCost;
     private final World w;
     private final java.util.Set<DeadEnds.Step> deadEnds;
     int standCells;
@@ -227,6 +231,16 @@ final class GuideMap {
      */
     GuideMap(World w, int[] bounds, Goal goal, double maxDrop, java.util.Set<DeadEnds.Step> deadEnds, int jumpBoost, int speed,
              CoarseMap coarse) {
+        this(w, bounds, goal, maxDrop, deadEnds, jumpBoost, speed, coarse, 0);
+    }
+
+    /**
+     * With the ticks one unit of {@link Hardness} costs (PlanSettings.hardnessCost): each jump is charged the least the
+     * planner will charge for it, so the guide leads the search the easier way too.
+     */
+    GuideMap(World w, int[] bounds, Goal goal, double maxDrop, java.util.Set<DeadEnds.Step> deadEnds, int jumpBoost, int speed,
+             CoarseMap coarse, double hardCost) {
+        this.hardCost = hardCost;
         this.coarse = coarse;
         this.pf = Profile.of(jumpBoost, speed);
         this.jumpBoost = jumpBoost;
@@ -247,6 +261,7 @@ final class GuideMap {
         dist = new float[n];
         next = new int[n];
         bent = new boolean[n];
+        edgeSpot = new boolean[n];
         Arrays.fill(next, -1);
         solidLo = new float[n];
         solidHi = new float[n];
@@ -258,7 +273,12 @@ final class GuideMap {
         solidMask = new long[sx * sz * maskWords];
         findStandCells(w);
         for (int i = 0; i < n; i++) if (kind[i] != NONE) bonus = Math.max(bonus, floorBonus(floor[i]));
-        for (int d2 = 0; d2 < dropFor.length; d2++) dropFor[d2] = dropFor(Math.sqrt(d2), bonus);
+        // negative: no drop needed, the landing may even be that much higher (reach stays the flat one up to a
+        // 0.6 rise; a lily pad 4+1 diagonal was skipped as a far column that needs a drop)
+        for (int d2 = 0; d2 < dropFor.length; d2++) {
+            dropFor[d2] = dropFor(Math.sqrt(d2), bonus);
+            if (dropFor[d2] == 0 && reach(FLAT_RISE) + bonus + DIAGONAL >= Math.sqrt(d2)) dropFor[d2] = -FLAT_RISE;
+        }
         indexColumns();
         findBounces();
         axisEnd = new byte[stand.length * 4];
@@ -273,15 +293,25 @@ final class GuideMap {
         return (ix * sy + iy) * sz + iz;
     }
 
+    /** Ground cells marked only by markEdge: the body stands on the edge of a box in a neighbouring column. */
+    private final boolean[] edgeSpot;
+
     private void mark(int x, int y, int z, float h, byte k) {
+        mark(x, y, z, h, k, false);
+    }
+
+    private void mark(int x, int y, int z, float h, byte k, boolean edge) {
         int i = idx(x, y, z);
         if (i < 0) return;
         // ladders and water win over ground, a ladder over water (a waterlogged ladder climbs like one); between two
-        // grounds the higher surface wins
+        // grounds a cell's own floor wins over an edge spot on a box next to it (a fence arm reaching to a landing
+        // block's side stood 0.5 over it and made the landing look out of reach), else the higher surface wins
+        boolean grounds = k == GROUND && kind[i] == GROUND;
         if (kind[i] == NONE || (k != GROUND && kind[i] == GROUND) || (k == CLIMB && kind[i] == WATER)
-                || (k == GROUND && kind[i] == GROUND && h > stand[i])) {
+                || (grounds && edge == edgeSpot[i] && h > stand[i]) || (grounds && !edge && edgeSpot[i])) {
             stand[i] = h;
             kind[i] = k;
+            edgeSpot[i] = edge && k == GROUND;
             standCells++;
         }
     }
@@ -517,7 +547,7 @@ final class GuideMap {
                     Box grip = new Box(xg[i] - 0.3, top + 1e-3, zg[k] - 0.3, xg[i] + 0.3, top + 1.5, zg[k] + 0.3);
                     if (!free(hits, grip)) continue;
                 }
-                mark(Mth.floor(cx), cell, Mth.floor(cz), (float) top, GROUND);
+                mark(Mth.floor(cx), cell, Mth.floor(cz), (float) top, GROUND, true);
             }
     }
 
@@ -955,7 +985,7 @@ final class GuideMap {
         double up = bh - ah;
         boolean soft = ak != GROUND || bk != GROUND;
         boolean easy = soft && hd <= 1.5 && up <= (ak == CLIMB ? 2.3 : 1.3);
-        double reach = 0, span = 0;
+        double reach = 0, span = 0, hard = 0;
         if (!easy) {
             // the jump's arithmetic first: it rejects most of what the geometry below would take much longer to
             // reject; every check is a plain yes/no, so their order changes nothing
@@ -971,6 +1001,11 @@ final class GuideMap {
             if (span > reach) return -1;
             // further than running off the edge carries you takes a jump, and its arc adds to the fall
             if (up < 0 && span > walkOffOf(-up) && -up + pf.peak > drop) return -1;
+            // the least the planner charges for the jump: the shortest travel that clears the gap (the player is 0.6
+            // wide, and span runs from block middle to block middle), in the time a jump takes to land that high.
+            // Running off an edge is no jump, and costs nothing
+            if (hardCost > 0 && !(up < 0 && span <= walkOffOf(-up)))
+                hard = hardCost * Hardness.jump(Math.max(0, span - 1.6), landingOf(up));
         }
         // a step to a neighbouring cell crosses a block edge: iron bars, panes, fence gates or two walls meeting
         // at a corner sit right there, and a cell holds stand spots on both sides of them
@@ -1010,7 +1045,8 @@ final class GuideMap {
         // the neo's extra cost can only add: if it's already too dear, skip the path check
         if ((float) (bd + (base + extra)) >= cur) return -1;
         if (hd > 1.5 && !pathClear(ax, az, ah, bx, bz, bh)) return -1;
-        double c = base + (lastBent ? NEO_COST : 0);
+        // a neo pays its own NEO_COST, not the length charge: its take-off cell must stay the one the jump goes from
+        double c = base + (lastBent ? NEO_COST : hard);
         return extra > 0 ? c + extra : c;
     }
 
@@ -1042,6 +1078,22 @@ final class GuideMap {
             reachVal[h] = reach(up);
         }
         return reachVal[h];
+    }
+
+    private final long[] landKey = new long[256];
+    private final int[] landVal = new int[256];
+    {
+        Arrays.fill(landKey, Double.doubleToLongBits(Double.NaN));
+    }
+
+    private int landingOf(double up) {
+        long k = Double.doubleToLongBits(up);
+        int h = (int) (k ^ k >>> 32) * 0x9E3779B1 >>> 24;
+        if (landKey[h] != k) {
+            landKey[h] = k;
+            landVal[h] = pf.landing(up);
+        }
+        return landVal[h];
     }
 
     private double walkOffOf(double down) {

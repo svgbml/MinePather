@@ -4,7 +4,6 @@
   "key.minepather.export_chunks": "Save chunks around me",
   "key.minepather.open_menu": "Open MinePather",
   "key.minepather.stop": "Stop route",
-  "key.minepather.goto_look": "Go to the block I look at",
   "key.minepather.path_look": "Show the path to the block I look at",
   "key.minepather.barriers": "Show barriers and light blocks"
 }

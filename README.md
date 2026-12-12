@@ -87,6 +87,14 @@ You need JDK 21. Loom is pinned to 1.17 and [Stonecutter](https://stonecutter.ki
 
 One source tree in `src/` serves every Minecraft version. Lines that differ between versions sit behind Stonecutter comments such as `//? if >=1.21 {`, and each version builds in `versions/<version>/` with its own `gradle.properties` (Minecraft version, Fabric API version, the versions the jar claims). Version-specific calls are gathered in `Compat.java` and `Gfx.java` where possible.
 
+Player movement also changes between versions. The physics in `core/` is a copy of 1.20.1, and `MoveRules` switches in what each other version does differently, found by comparing the game's own movement code of every supported version with 1.20.1. These differences include:
+- no supporting block before 1.20, so friction at an edge comes from the block under your centre
+- a one-tick sprint lag in the air before 1.19.4
+- the new step-up from 1.21
+- the input and fall-damage changes of 1.21.2 and 1.21.5
+
+The mod picks the rules of the version it runs in. The lab uses 1.20.1, or another version with `-Dminepather.mc=1.21.4`.
+
 ```powershell
 .\gradlew.bat assemble
 ```

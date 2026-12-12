@@ -10,6 +10,21 @@ public final class Mth {
         }
     }
 
+    /** 1.21.11+: the table and lookup by double angle. */
+    private static final float[] SIN_D = new float[65536];
+
+    static {
+        for (int i = 0; i < SIN_D.length; i++) SIN_D[i] = (float) Math.sin(i / 10430.378350470453);
+    }
+
+    public static float sin(double v) {
+        return SIN_D[(int) ((long) (v * 10430.378350470453) & 65535L)];
+    }
+
+    public static float cos(double v) {
+        return SIN_D[(int) ((long) (v * 10430.378350470453 + 16384.0) & 65535L)];
+    }
+
     /** (float)Math.PI / 180F */
     public static final float DEG = (float) Math.PI / 180F;
 

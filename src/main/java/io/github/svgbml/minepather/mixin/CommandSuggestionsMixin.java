@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Chat suggestions for "#goto ..." like vanilla gives for "/...": the text is completed as "pk goto ..." against
+ * Chat suggestions for "#path ..." like vanilla gives for "/...": the text is completed as "pk path ..." against
  * the client command tree, and the suggestion ranges are moved back onto the "#" text.
  */
 @Mixin(CommandSuggestions.class)

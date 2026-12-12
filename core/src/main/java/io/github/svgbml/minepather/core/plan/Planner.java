@@ -51,14 +51,16 @@ public final class Planner {
         final PlayerSim p;
         final Node parent;
         final List<Inputs> steps;
-        final double g, h;
+        /** g: the cost so far, with what hard jumps cost ({@link Hardness}); t: the same without that. */
+        final double g, t, h;
         final boolean atGoal;
 
-        Node(PlayerSim p, Node parent, List<Inputs> steps, double g, double h, boolean atGoal) {
+        Node(PlayerSim p, Node parent, List<Inputs> steps, double g, double t, double h, boolean atGoal) {
             this.p = p;
             this.parent = parent;
             this.steps = steps;
             this.g = g;
+            this.t = t;
             this.h = h;
             this.atGoal = atGoal;
         }
@@ -86,8 +88,8 @@ public final class Planner {
     public Plan plan(PlayerSim start) {
         long t0 = now();
         guide = s.guides != null
-                ? s.guides.get(world, bounds, goal, s.maxSafeDrop(health), s.deadEnds, start.jumpBoost, start.speedEffect, s.coarse)
-                : new GuideMap(world, bounds, goal, s.maxSafeDrop(health), s.deadEnds, start.jumpBoost, start.speedEffect, s.coarse);
+                ? s.guides.get(world, bounds, goal, s.maxSafeDrop(health), s.deadEnds, start.jumpBoost, start.speedEffect, s.coarse, s.hardnessCost())
+                : new GuideMap(world, bounds, goal, s.maxSafeDrop(health), s.deadEnds, start.jumpBoost, start.speedEffect, s.coarse, s.hardnessCost());
         double h0 = guide.h(start, goal);
         if (h0 == Double.POSITIVE_INFINITY) {
             return Plan.failed("no route: nothing connects to the goal", 0, now() - t0);
@@ -95,19 +97,22 @@ public final class Planner {
         long deadline = t0 + s.timeBudgetMs;
 
         PriorityQueue<Node> open = new PriorityQueue<>((a, b) -> Double.compare(f(a), f(b)));
-        Map<Long, Double> best = new HashMap<>();
-        Node root = new Node(start.copy(), null, List.of(), 0, h0, goal.reached(start));
+        // per merge cell the lowest cost and the lowest cost without hard jumps of the states that got there: a state
+        // stays if it beats either. By cost alone, an easy state there that leads nowhere would crowd out the hard one
+        // a course needs (a run of neos)
+        Map<Long, double[]> best = new HashMap<>();
+        Node root = new Node(start.copy(), null, List.of(), 0, 0, h0, goal.reached(start));
         if (root.atGoal) return build(start, root, true, "already there", 0, t0);
         open.add(root);
-        best.put(cell(root.p), 0.0);
+        best.put(cell(root.p), new double[]{0, 0});
         Node closest = root;
         int expanded = 0;
 
         while (!open.isEmpty()) {
             if ((expanded & 15) == 0 && (now() > deadline || cancelled)) break;
             Node n = open.poll();
-            Double known = best.get(cell(n.p));
-            if (known != null && known < n.g) continue;
+            double[] known = best.get(cell(n.p));
+            if (known != null && known[0] < n.g && known[1] < n.t) continue;
             if (n.atGoal) return build(start, n, true, "found", expanded, t0);
             // a map's trigger ends the plan: the next one is made from where it puts you (in an area around there),
             // with the effects it gave
@@ -121,9 +126,13 @@ public final class Planner {
                 Node c = apply(n, m);
                 if (c == null) continue;
                 long key = cell(c.p);
-                Double prev = best.get(key);
-                if (prev != null && prev <= c.g) continue;
-                best.put(key, c.g);
+                double[] prev = best.get(key);
+                if (prev == null) best.put(key, new double[]{c.g, c.t});
+                else if (prev[0] <= c.g && prev[1] <= c.t) continue;
+                else {
+                    prev[0] = Math.min(prev[0], c.g);
+                    prev[1] = Math.min(prev[1], c.t);
+                }
                 open.add(c);
             }
         }
@@ -153,7 +162,7 @@ public final class Planner {
 
     /** For debugging: the route the guide map has in mind from this start, one stand cell per entry. */
     public List<double[]> guideRoute(PlayerSim start) {
-        return new GuideMap(world, bounds, goal, s.maxSafeDrop(health), s.deadEnds, start.jumpBoost, start.speedEffect, s.coarse).route(start);
+        return new GuideMap(world, bounds, goal, s.maxSafeDrop(health), s.deadEnds, start.jumpBoost, start.speedEffect, s.coarse, s.hardnessCost()).route(start);
     }
 
     private static final java.lang.management.ThreadMXBean THREADS = java.lang.management.ManagementFactory.getThreadMXBean();
@@ -210,6 +219,14 @@ public final class Planner {
             }
             if (wet) out.add(new Move(run.withJump(true), run.withJump(true), 4, 4, false, 0));
         }
+        // finer angles for the take-off only: a long diagonal jump at the limit off a small run-up needs the line
+        // within a few degrees (a 5-block gap 2 over and 2 down, off one block, was made from 9 of 40 spots)
+        if (!Float.isNaN(next) && p.onGround)
+            for (float d : new float[]{-5, 5, -20, 20}) {
+                Inputs run = s.allowSprint ? Inputs.sprint(next + d) : Inputs.walk(next + d);
+                out.add(new Move(run.withJump(true), run, 1, 30, true, 0));
+                out.add(new Move(run, run, 1, 30, true, 0, 0, null, true));
+            }
         out.add(new Move(Inputs.none(p.yaw), Inputs.none(p.yaw), 4, 4, false, 0.5));
         // in front of a map's button: press it
         var tp = p.onGround && !world.triggers.isEmpty() ? world.triggerAt(p.bx(), p.by(), p.bz()) : null;
@@ -224,7 +241,7 @@ public final class Planner {
             float at = GuideMap.yawTo(neo[0] - p.x, neo[1] - p.z);
             for (float d : new float[]{-50, -30, -15, 15, 30, 50}) {
                 Inputs run = s.allowSprint ? Inputs.sprint(at + d) : Inputs.walk(at + d);
-                for (int turn : new int[]{3, 6, 9})
+                for (int turn : new int[]{3, 6, 9, 12})
                     out.add(new Move(run.withJump(true), run, 1, 30, true, 0, turn, neo));
             }
             // an edge neo: run slanting to the side edge of the run-up, jump off its last bit, then turn in. Where the
@@ -248,8 +265,46 @@ public final class Planner {
         return p.horizontalCollision && s.barriers != null && !s.barriers.isEmpty() && s.barriers.touches(p.x, p.y, p.z);
     }
 
+    /** Follows one move tick by tick and adds up the {@link Hardness} of the jumps in it. */
+    private final class Jumps {
+        final boolean on = s.hardnessCost() > 0;
+        /** A neo's jump is charged {@link Hardness#TURN_IN_AIR} instead of by its length, as the guide does. */
+        boolean neo;
+        double units;
+        boolean air, jumped;
+        double tx, tz;
+        int ticks;
+
+        /** {@code before}: whether the player stood (or swam, or climbed) before this tick; p is after it. */
+        void after(boolean before, double bx, double bz, PlayerSim p) {
+            if (!on) return;
+            boolean now = p.onGround || p.inWater || p.onClimbable();
+            if (before && !now) {
+                air = true;
+                jumped = p.vy > 0;
+                tx = bx;
+                tz = bz;
+                ticks = 1;
+            } else if (air && !now) {
+                ticks++;
+            } else if (air) {
+                air = false;
+                // only a landing on ground can be tight; water and ladders catch you
+                if (jumped && !neo) units += Hardness.jump(Math.hypot(p.x - tx, p.z - tz), ticks);
+                if (p.onGround && !p.inWater && !p.onClimbable() && (jumped || ticks > 2))
+                    units += Hardness.landing(world, p, p.x - tx, p.z - tz);
+            }
+        }
+    }
+
+    private static boolean stands(PlayerSim p) {
+        return p.onGround || p.inWater || p.onClimbable();
+    }
+
     private Node apply(Node from, Move m) {
         PlayerSim p = from.p.copy();
+        Jumps jumps = new Jumps();
+        jumps.neo = m.target() != null;
         int startDamage = p.totalFallDamage;
         List<Inputs> steps = new ArrayList<>();
         boolean atGoal = false;
@@ -266,6 +321,7 @@ public final class Planner {
                 ahead.tick(m.first());
                 if (pushesWall(ahead)) return null;
                 if (!ahead.onGround || ahead.triggered != p.triggered) break;
+                jumps.after(stands(p), p.x, p.z, ahead);
                 p = ahead;
                 steps.add(m.first());
                 if (goal.reached(p)) {
@@ -274,7 +330,10 @@ public final class Planner {
                 }
             }
             if (!atGoal) {
+                boolean was = stands(p);
+                double bx = p.x, bz = p.z;
                 p.tick(m.rest().withJump(true));
+                jumps.after(was, bx, bz, p);
                 if (pushesWall(p)) return null;
                 steps.add(m.rest().withJump(true));
             }
@@ -285,7 +344,10 @@ public final class Planner {
             Inputs in = t == 0 && !m.edgeJump() ? m.first() : m.rest();
             if (m.target() != null && t >= m.turnAt())
                 in = in.withYaw(GuideMap.yawTo(m.target()[0] - p.x, m.target()[1] - p.z));
+            boolean was = stands(p);
+            double bx = p.x, bz = p.z;
             p.tick(in);
+            jumps.after(was, bx, bz, p);
             if (pushesWall(p)) return null;
             steps.add(in);
             if (p.triggered != from.p.triggered) {
@@ -309,9 +371,14 @@ public final class Planner {
         // player doesn't swing from side to side where nothing calls for it
         double turn = Math.abs(GuideMap.wrapYaw(steps.get(0).yaw() - from.p.yaw));
         double g = from.g + steps.size() * (1 + m.tickPenalty()) + TURN_COST * turn / 180;
+        double time = from.t + (g - from.g);
+        if (jumps.on) {
+            double units = jumps.units + (m.target() != null ? Hardness.TURN_IN_AIR : 0);
+            g += units * s.hardnessCost();
+        }
         double h = atGoal ? 0 : guide.h(p, goal);
         if (h == Double.POSITIVE_INFINITY) return null;
-        return new Node(p, from, steps, g, h, atGoal);
+        return new Node(p, from, steps, g, time, h, atGoal);
     }
 
     private Plan build(PlayerSim start, Node end, boolean complete, String status, int expanded, long t0) {

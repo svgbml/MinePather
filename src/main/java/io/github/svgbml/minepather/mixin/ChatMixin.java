@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Before 1.19.3 Fabric has no event for chat the player sends, so "#goto ..." is caught here and never reaches the
+ * Before 1.19.3 Fabric has no event for chat the player sends, so "#path ..." is caught here and never reaches the
  * server. Only listed in minepather.mixins.json for those versions (see build.gradle).
  */
 @Mixin(LocalPlayer.class)

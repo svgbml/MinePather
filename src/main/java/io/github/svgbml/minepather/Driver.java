@@ -207,6 +207,7 @@ final class Driver {
         s.vz = p.getDeltaMovement().z;
         s.onGround = Compat.onGround(p);
         s.sprinting = p.isSprinting();
+        s.airSprint = s.sprinting; // what old versions read for air acceleration next tick
         s.fallDistance = (float) p.fallDistance;
         s.horizontalCollision = p.horizontalCollision;
         s.speed = p.getSpeed();

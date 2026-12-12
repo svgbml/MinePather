@@ -92,6 +92,7 @@ final class RandomRoutes {
                     }
                     PlanSettings ps = new PlanSettings();
                     ps.timeBudgetMs = budget;
+                    ps.difficulty = Integer.getInteger("difficulty", ps.difficulty); // -Ddifficulty=10: the fastest routes
                     ps.cpuTimeBudget = true;
                     RouteRunner.Result r = RouteRunner.run(w, start, g, ps, null);
                     done.incrementAndGet();

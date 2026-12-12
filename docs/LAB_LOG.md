@@ -9,13 +9,15 @@ Every logged run added up (station and map runs alike, controls left out), per c
 
 | code version | runs | jumps attempted | jumps made | % success rate |
 |---|---:|---:|---:|---:|
-| e268828+changes (newest) | 1 | 1060 | 1053 | 99% |
+| e115849+changes (newest) | 2 | 207383 | 206490 | 100% |
+| e115849 | 1 | 196715 | 194239 | 99% |
+| e268828+changes | 1 | 1060 | 1053 | 99% |
 | 2f8673b+changes | 17 | 40473 | 39892 | 99% |
 | e386249+changes | 17 | 51230 | 50604 | 99% |
 | 29cf533+changes | 2 | 9820 | 9720 | 99% |
 | c31c856+changes | 16 | 37944 | 37219 | 98% |
 | 749ee60+changes | 30 | 28727 | 27272 | 95% |
-| **all versions** | 83 | 169254 | 165760 | 98% |
+| **all versions** | 86 | 573352 | 566489 | 99% |
 <!-- end of totals -->
 
 ## 2026-12-11 17:52, jump course, 10 attempts per jump, budget 2000 ms, code 749ee60+changes
@@ -3053,3 +3055,203 @@ Every logged run added up (station and map runs alike, controls left out), per c
 | 07-5b | 10 | 0 | fails, as it should |
 | 38-too-high | 10 | 0 | fails, as it should |
 | 77-trapdoor-stack | 10 | 0 | fails, as it should |
+
+## 2026-12-12 15:34, hard jump batch (seed 1), 40 attempts per jump, budget 2000 ms, fall damage ignored, code e115849
+
+The first hard jump batch: 200,000 attempts aimed at the limits of what the planner can do. It is `HardBatch` in the core tests. It makes about 4,900 random jumps from a fixed seed and tries each from 40 start spots up to 0.15 blocks apart, the same way `course run --trials` does. The jump types are gaps at the distance limit, headhitters and other ceilings, thin landings, neos around stone, pane, bar, wall and fence walls, ice run-ups, long drops, two jumps with a turn between them, and slime bounces. It also runs the course's own stations: 400 attempts each for the hard ones, 100 for normal and 25 for easy. A jump whose first 6 attempts all fail goes to the brute-force `JumpOracle` (8 s). If the oracle proves it impossible, it stops there and stays out of the success rate. "Unknown" means no plan made it and the oracle ran out of time.
+
+```powershell
+.\gradlew.bat :core:testClasses
+java -cp "core/build/classes/java/main;core/build/classes/java/test;<gson jar>" io.github.svgbml.minepather.core.lab.HardBatch 200000 40 2000 8 1 out.csv
+```
+
+Weak spots this run found: every neo landing one block up behind a fence or cobblestone wall (36 jumps, 0 of 40 each: the guide thought the landing was 1.5 up), a diagonal 4+1 onto a lily pad (0 of 40), long diagonal jumps off a one-block run-up (7 to 9 of 40), and neos around 3-block walls (6 to 7 of 40; the course's triple neo 38 of 400).
+
+Jumps proven possible only (made at least once, or found by the oracle):
+
+| jump type | jumps attempted | jumps made | % success rate |
+|---|---:|---:|---:|
+| course stations (weighted) | 22750 | 22388 | 98% |
+| gap at the limit | 27800 | 27637 | 99% |
+| ceiling | 28000 | 27940 | 100% |
+| thin or odd landing | 28440 | 28382 | 100% |
+| neo | 27525 | 25867 | 94% |
+| ice run-up | 8600 | 8564 | 100% |
+| long drop | 12240 | 12101 | 99% |
+| chain (two jumps, turned) | 24280 | 24280 | 100% |
+| slime bounce | 17080 | 17080 | 100% |
+| **total** | 196715 | 194239 | 99% |
+
+| jump type | jumps | possible | impossible | unknown | success on possible |
+|---|---:|---:|---:|---:|---:|
+| course stations (weighted) | 106 | 106 | 0 | 0 | 98.41% |
+| gap at the limit | 790 | 695 | 83 | 12 | 99.41% |
+| ceiling | 702 | 700 | 2 | 0 | 99.79% |
+| thin or odd landing | 769 | 711 | 58 | 0 | 99.80% |
+| neo | 757 | 689 | 58 | 10 | 93.98% |
+| ice run-up | 375 | 215 | 39 | 121 | 99.58% |
+| long drop | 401 | 306 | 41 | 54 | 98.86% |
+| chain (two jumps, turned) | 714 | 607 | 104 | 3 | 100.00% |
+| slime bounce | 427 | 427 | 0 | 0 | 100.00% |
+| **all** | 5041 | 4456 | 385 | 200 | 98.74% |
+
+200218 attempts in all, counting the probes of jumps that turned out impossible or unknown.
+
+## 2026-12-12 17:06, hard jump batch (seed 1), 40 attempts per jump, budget 2000 ms, fall damage ignored, code e115849+changes
+
+The same batch (same seed, same jumps) after four changes:
+
+- **GuideMap**: a cell's own floor now beats an edge spot on the box next to it. A fence or wall arm reaching to a landing block's side stood 0.5 above it and replaced the landing's height, so the landing looked out of reach.
+- **GuideMap**: columns more than 5 blocks away now allow a landing up to 0.6 higher than the take-off, as the flat reach does. Before, they needed a drop, so a lily pad or carpet on a far diagonal was skipped.
+- **Planner**: the take-off moves (sprint jump and edge jump) also try the guide's direction ±5° and ±20°. A first try that gave every move those angles slowed the search and made long neos worse, so only the take-off gets them.
+- **Planner**: a neo can also turn in at tick 12, not only 3, 6 and 9, which clears a 3-block wall more often.
+
+No jump got worse (none dropped by more than 2 points); 89 got better. The course with 100 attempts per station (next entry) made 10,526 of 10,600, the triple neo 26%, and the three controls still fail.
+
+Jumps proven possible only (made at least once, or found by the oracle):
+
+| jump type | jumps attempted | jumps made | % success rate |
+|---|---:|---:|---:|
+| course stations (weighted) | 22750 | 22433 | 99% |
+| gap at the limit | 27833 | 27723 | 100% |
+| ceiling | 27960 | 27937 | 100% |
+| thin or odd landing | 28600 | 28530 | 100% |
+| neo | 27560 | 27334 | 99% |
+| ice run-up | 8520 | 8520 | 100% |
+| long drop | 12200 | 12127 | 99% |
+| chain (two jumps, turned) | 24280 | 24280 | 100% |
+| slime bounce | 17080 | 17080 | 100% |
+| **total** | 196783 | 195964 | 100% |
+
+| jump type | jumps | possible | impossible | unknown | success on possible |
+|---|---:|---:|---:|---:|---:|
+| course stations (weighted) | 106 | 106 | 0 | 0 | 98.61% |
+| gap at the limit | 790 | 696 | 70 | 24 | 99.60% |
+| ceiling | 701 | 699 | 2 | 0 | 99.92% |
+| thin or odd landing | 766 | 715 | 46 | 5 | 99.76% |
+| neo | 755 | 689 | 51 | 15 | 99.18% |
+| ice run-up | 372 | 213 | 39 | 120 | 100.00% |
+| long drop | 399 | 305 | 33 | 61 | 99.40% |
+| chain (two jumps, turned) | 714 | 607 | 96 | 11 | 100.00% |
+| slime bounce | 427 | 427 | 0 | 0 | 100.00% |
+| **all** | 5030 | 4457 | 337 | 236 | 99.58% |
+
+200211 attempts in all, counting the probes of jumps that turned out impossible or unknown.
+
+## 2026-12-12 17:08, jump course, 100 attempts per jump, budget 2000 ms, fall damage ignored, code e115849+changes
+
+| jump type | jumps attempted | jumps made | % success rate |
+|---|---:|---:|---:|
+| 01-walk-1 | 100 | 100 | 100% |
+| 02-2b | 100 | 100 | 100% |
+| 03-3b-standing | 100 | 100 | 100% |
+| 04-3b | 100 | 100 | 100% |
+| 05-4b | 100 | 100 | 100% |
+| 06-4b-1bm | 100 | 100 | 100% |
+| 08-step-up | 100 | 100 | 100% |
+| 09-2+1 | 100 | 100 | 100% |
+| 10-3+1 | 100 | 100 | 100% |
+| 11-3+0.5 | 100 | 100 | 100% |
+| 12-4-1 | 100 | 100 | 100% |
+| 13-5-2 | 100 | 100 | 100% |
+| 14-3x1 | 100 | 100 | 100% |
+| 15-2x2 | 100 | 100 | 100% |
+| 16-chain | 100 | 100 | 100% |
+| 17-hh | 100 | 100 | 100% |
+| 18-tdhh | 100 | 100 | 100% |
+| 19-slab-ceiling | 100 | 100 | 100% |
+| 20-stair-back | 100 | 100 | 100% |
+| 21-stair-front | 100 | 100 | 100% |
+| 22-hh-momentum | 100 | 100 | 100% |
+| 23-neo-1 | 100 | 100 | 100% |
+| 24-neo-2 | 100 | 100 | 100% |
+| 25-neo-3 | 100 | 26 | 26% |
+| 26-neup | 100 | 100 | 100% |
+| 27-pane-neo | 100 | 100 | 100% |
+| 28-fence-up | 100 | 100 | 100% |
+| 29-fence-line | 100 | 100 | 100% |
+| 30-wall | 100 | 100 | 100% |
+| 31-pane | 100 | 100 | 100% |
+| 32-pane-line | 100 | 100 | 100% |
+| 33-bars | 100 | 100 | 100% |
+| 34-chain-block | 100 | 100 | 100% |
+| 35-end-rod | 100 | 100 | 100% |
+| 36-trapdoor | 100 | 100 | 100% |
+| 37-slab | 100 | 100 | 100% |
+| 39-stairs | 100 | 100 | 100% |
+| 40-carpet | 100 | 100 | 100% |
+| 41-snow-4 | 100 | 100 | 100% |
+| 42-snow-1 | 100 | 100 | 100% |
+| 43-snow-8 | 100 | 100 | 100% |
+| 44-head | 100 | 100 | 100% |
+| 45-lantern | 100 | 100 | 100% |
+| 46-flower-pot | 100 | 100 | 100% |
+| 47-candle | 100 | 100 | 100% |
+| 48-bed | 100 | 100 | 100% |
+| 49-ladder-jump | 100 | 100 | 100% |
+| 50-vine-jump | 100 | 100 | 100% |
+| 51-ladder | 100 | 100 | 100% |
+| 52-glowstone-spiral | 100 | 100 | 100% |
+| 53-scaffolding | 100 | 100 | 100% |
+| 54-slime | 100 | 100 | 100% |
+| 55-water-drop | 100 | 100 | 100% |
+| 56-water-drop-100 | 100 | 100 | 100% |
+| 57-slime-pit | 100 | 100 | 100% |
+| 58-slime-long-fall | 100 | 100 | 100% |
+| 59-hay | 100 | 100 | 100% |
+| 60-cobweb | 100 | 100 | 100% |
+| 61-ice-5b | 100 | 100 | 100% |
+| 62-blue-ice-5b | 100 | 100 | 100% |
+| 63-soul-sand | 100 | 100 | 100% |
+| 64-honey | 100 | 100 | 100% |
+| 65-6-5 | 100 | 100 | 100% |
+| 66-7-10 | 100 | 100 | 100% |
+| 67-9-20 | 100 | 100 | 100% |
+| 68-11-30 | 100 | 100 | 100% |
+| 69-stairs-up | 100 | 100 | 100% |
+| 70-backwall-3b | 100 | 100 | 100% |
+| 71-trapdoor-strip | 100 | 100 | 100% |
+| 72-strip-jump | 100 | 100 | 100% |
+| 73-window-sill | 100 | 100 | 100% |
+| 74-ladder-top-slab | 100 | 100 | 100% |
+| 75-trapdoor-gap | 100 | 100 | 100% |
+| 76-momentum-chain | 100 | 100 | 100% |
+| 78-beam-edge-jump | 100 | 100 | 100% |
+| 79-4+0.5 | 100 | 100 | 100% |
+| 80-5-1 | 100 | 100 | 100% |
+| 81-4x2 | 100 | 100 | 100% |
+| 82-3x3 | 100 | 100 | 100% |
+| 83-3bc | 100 | 100 | 100% |
+| 84-ice-hh | 100 | 100 | 100% |
+| 85-staircase-neo | 100 | 100 | 100% |
+| 86-gap-neo | 100 | 100 | 100% |
+| 87-winged-neo | 100 | 100 | 100% |
+| 88-slab-neo | 100 | 100 | 100% |
+| 89-climb-neo | 100 | 100 | 100% |
+| 90-squeeze | 100 | 100 | 100% |
+| 91-fence-gate | 100 | 100 | 100% |
+| 92-repeater | 100 | 100 | 100% |
+| 93-lily-pad | 100 | 100 | 100% |
+| 94-anvil | 100 | 100 | 100% |
+| 95-cauldron | 100 | 100 | 100% |
+| 96-chest | 100 | 100 | 100% |
+| 97-enchanting-table | 100 | 100 | 100% |
+| 98-end-portal-frame | 100 | 100 | 100% |
+| 99-cake | 100 | 100 | 100% |
+| 100-hopper | 100 | 100 | 100% |
+| 101-leaves | 100 | 100 | 100% |
+| 102-azalea | 100 | 100 | 100% |
+| 103-ladder-launch | 100 | 100 | 100% |
+| 104-trapdoor-ladder | 100 | 100 | 100% |
+| 105-slab-on-ice | 100 | 100 | 100% |
+| 106-button-teleport | 100 | 100 | 100% |
+| 107-jump-boost-plate | 100 | 100 | 100% |
+| 108-speed-plate | 100 | 100 | 100% |
+| 109-blind-2b | 100 | 100 | 100% |
+| **total** | 10600 | 10526 | 99% |
+
+| control (built to fail) | jumps attempted | jumps made | result |
+|---|---:|---:|---|
+| 07-5b | 100 | 0 | fails, as it should |
+| 38-too-high | 100 | 0 | fails, as it should |
+| 77-trapdoor-stack | 100 | 0 | fails, as it should |

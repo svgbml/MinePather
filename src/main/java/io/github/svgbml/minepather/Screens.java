@@ -2,6 +2,7 @@ package io.github.svgbml.minepather;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.svgbml.minepather.core.plan.Goal;
+import io.github.svgbml.minepather.core.plan.PlanSettings;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -401,7 +402,7 @@ final class Screens {
     }
 
     static final class Settings extends Base {
-        private static final int KEYS_Y = 42 + 52, KEY_ROW = 22;
+        private static final int KEYS_Y = 42 + 76, KEY_ROW = 22;
         private final Map<KeyMapping, Button> keys = new LinkedHashMap<>();
         /** The key waiting for a new button, like in Minecraft's own Key Binds screen. */
         private KeyMapping changing;
@@ -421,6 +422,8 @@ final class Screens {
                     on -> MinePatherClient.run("barriers " + on)),
                     "Marks barriers, light blocks and structure voids near you, as when you hold a barrier. Same as B and #barriers");
             tip(button("All key binds…", r, y + 24, 150, b -> minecraft.setScreen(keyBinds())), "Minecraft's own Key Binds screen, with every key in the game");
+            tip(add(new DifficultySlider(l, y + 48)),
+                    "How hard the jumps may be. 10: the fastest route, however hard. Lower: a longer route with easier jumps. Same as #difficulty");
             keys.clear();
             int row = KEYS_Y + 14;
             List<KeyMapping> mine = new java.util.ArrayList<>(List.of(MinePatherClient.menuKey, MinePatherClient.stopKey,
@@ -452,6 +455,7 @@ final class Screens {
                 }
             });
         }
+
 
         /** Minecraft's own Key Binds screen. */
         private Screen keyBinds() {
@@ -511,6 +515,29 @@ final class Screens {
                 g.text(font, Compat.translated(k.getName()), l, row + 6, WHITE);
                 row += KEY_ROW;
             }
+        }
+    }
+
+
+    static final class DifficultySlider extends AbstractSliderButton {
+        DifficultySlider(int x, int y) {
+            super(x, y, 150, 20, Compat.text(""), driver().settings.difficulty / (double) PlanSettings.MAX_DIFFICULTY);
+            updateMessage();
+        }
+
+        private int level() {
+            return (int) Math.round(value * PlanSettings.MAX_DIFFICULTY);
+        }
+
+        @Override
+        protected void updateMessage() {
+            int d = level();
+            setMessage(Compat.text("Difficulty: " + d + (d == PlanSettings.MAX_DIFFICULTY ? " (any)" : d == 0 ? " (easiest)" : "")));
+        }
+
+        @Override
+        protected void applyValue() {
+            driver().settings.difficulty = level();
         }
     }
 

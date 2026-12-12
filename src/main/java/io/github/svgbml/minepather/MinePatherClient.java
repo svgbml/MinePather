@@ -7,6 +7,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.svgbml.minepather.core.io.MapFile;
 import io.github.svgbml.minepather.core.plan.Goal;
+import io.github.svgbml.minepather.core.plan.PlanSettings;
 import net.fabricmc.api.ClientModInitializer;
 //? if >=1.19 {
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
@@ -47,7 +48,7 @@ public final class MinePatherClient implements ClientModInitializer {
     static int exportRadius = 4;
     static KeyMapping menuKey, stopKey, exportKey, pathKey, barrierKey;
 
-    static final String HELP = String.join(System.lineSeparator(),
+    static final String HELP = String.join("\n",
             "Commands (type them in chat as #path ... or /pk path ...):",
             "path <x> <y> <z> | <x> <z>: find the route and draw it, without walking it",
             "keys (Options > Controls > Key Binds > MinePather): H draws the path to the block you look at, X stops, M opens the menu, B shows barriers",
@@ -57,6 +58,7 @@ public final class MinePatherClient implements ClientModInitializer {
             "stop: stop a path search and hide the path",
             "ignorefall <true or false>: treat falls as harmless",
             "barriers [true or false]: mark barriers, light blocks and structure voids near you, as when you hold a barrier",
+            "difficulty [0-10]: how hard the jumps may be. 10 takes the fastest route however hard, lower takes a longer route with easier jumps (default 8)",
             "export <radius>: save the blocks around you for the offline lab (radius up to 256)",
             "export <x1> <y1> <z1> <x2> <y2> <z2>: save the area between two corners (any size)",
             "export chunks [radius]: save whole loaded chunks around you (default 4, up to 32 chunks)",
@@ -66,6 +68,9 @@ public final class MinePatherClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        // the physics copy plays this Minecraft version's movement rules
+        FabricLoader.getInstance().getModContainer("minecraft").ifPresent(m -> io.github.svgbml.minepather.core.physics.MoveRules.current =
+                io.github.svgbml.minepather.core.physics.MoveRules.of(m.getMetadata().getVersion().getFriendlyString()));
         ClientTickEvents.START_CLIENT_TICK.register(DRIVER::tick);
         // before 1.19.3 there is no chat event: mixin.ChatMixin calls chat() instead
         //? if >=1.19.3
@@ -171,6 +176,17 @@ public final class MinePatherClient implements ClientModInitializer {
                     c.getSource().sendFeedback(Compat.text("[MinePather] ignore fall damage: " + DRIVER.settings.ignoreFallDamage));
                     return 1;
                 })))
+                .then(literal("difficulty").executes(c -> {
+                    c.getSource().sendFeedback(Compat.text("[MinePather] difficulty " + DRIVER.settings.difficulty + " of "
+                            + PlanSettings.MAX_DIFFICULTY + " (" + PlanSettings.MAX_DIFFICULTY + ": fastest route, however hard; 0: easy jumps even if much longer)"));
+                    return 1;
+                }).then(argument("level", IntegerArgumentType.integer(0, PlanSettings.MAX_DIFFICULTY)).executes(c -> {
+                    DRIVER.settings.difficulty = i(c, "level");
+                    c.getSource().sendFeedback(Compat.text("[MinePather] difficulty " + DRIVER.settings.difficulty + " of " + PlanSettings.MAX_DIFFICULTY
+                            + (DRIVER.settings.difficulty == PlanSettings.MAX_DIFFICULTY ? ": fastest route, however hard its jumps"
+                            : ": a hard jump is worth " + Math.round(DRIVER.settings.hardnessCost() / 20.0 * 10) / 10.0 + " s of a longer, easier way")));
+                    return 1;
+                })))
                 .then(literal("hitboxes").executes(MinePatherClient::hitboxes))
                 .then(literal("export")
                         .then(literal("cancel").executes(c -> {
@@ -206,12 +222,12 @@ public final class MinePatherClient implements ClientModInitializer {
                                                         i(c, "x2"), i(c, "y2"), i(c, "z2")))))))))));
     }
 
-    /** Runs a command as if typed after # in chat, e.g. run("goto 1 2 3"). The screens' buttons use this. */
+    /** Runs a command as if typed after # in chat, e.g. run("path 1 2 3"). The screens' buttons use this. */
     static void run(String command) {
         chat(PREFIX + command);
     }
 
-    /** Runs "#goto 1 2 3" as "/pk goto 1 2 3" on the client. Returns false so the message isn't sent. */
+    /** Runs "#path 1 2 3" as "/pk path 1 2 3" on the client. Returns false so the message isn't sent. */
     private static int barriers(FabricClientCommandSource source, boolean on) {
         if (Barriers.on != on) Barriers.toggle();
         source.sendFeedback(Compat.text("[MinePather] show barriers: " + on));
@@ -246,7 +262,7 @@ public final class MinePatherClient implements ClientModInitializer {
             return 1;
         }
         StringBuilder sb = new StringBuilder("[MinePather] checkpoints, in order:");
-        for (int k = 0; k < DRIVER.checkpoints.size(); k++) sb.append(System.lineSeparator()).append(k + 1).append(": ").append(DRIVER.checkpoints.get(k));
+        for (int k = 0; k < DRIVER.checkpoints.size(); k++) sb.append("\n").append(k + 1).append(": ").append(DRIVER.checkpoints.get(k));
         c.getSource().sendFeedback(Compat.text(sb.toString()));
         return 1;
     }
@@ -272,6 +288,7 @@ public final class MinePatherClient implements ClientModInitializer {
 
     /** How far away (blocks) the block looked at can be. */
     static final double LOOK_REACH = 192;
+
 
     /** Goes to (or, with preview, only finds and draws the path to) the block the player looks at. */
     private static void lookGoal(Minecraft mc, boolean preview) {

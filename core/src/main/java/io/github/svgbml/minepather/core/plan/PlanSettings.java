@@ -58,6 +58,22 @@ public final class PlanSettings {
     public boolean useDoors = true;
     /** Stay away from lava, fire, cactus, magma and similar blocks. */
     public boolean avoidHazards = true;
+    /**
+     * How hard the route may be, 0 to {@link #MAX_DIFFICULTY}. At the top every route is judged by time alone, so the
+     * fastest wins however tight its jumps. Lower, each hard jump costs extra ticks (see {@link Hardness}): a route
+     * with easier jumps wins when it is at most that much slower. At 0 a near-limit jump is worth about four seconds
+     * of running round it.
+     */
+    public int difficulty = DEFAULT_DIFFICULTY;
+    public static final int MAX_DIFFICULTY = 10;
+    public static final int DEFAULT_DIFFICULTY = 8;
+
+    /** Ticks one unit of {@link Hardness} costs at this difficulty: 0 at the top, 8 per step below it. */
+    public double hardnessCost() {
+        int d = Math.max(0, Math.min(MAX_DIFFICULTY, difficulty));
+        return 8.0 * (MAX_DIFFICULTY - d);
+    }
+
     /** Allow sprinting. */
     public boolean allowSprint = true;
     /** Time budget for one search. */
@@ -88,6 +104,7 @@ public final class PlanSettings {
         s.barriers = barriers;
         s.avoidHazards = avoidHazards;
         s.allowSprint = allowSprint;
+        s.difficulty = difficulty;
         s.timeBudgetMs = timeBudgetMs;
         s.cpuTimeBudget = cpuTimeBudget;
         s.heuristicWeight = heuristicWeight;

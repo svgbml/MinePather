@@ -100,7 +100,7 @@ public final class JumpCourse {
     /** The command blocks of stations with map triggers. */
     final List<MapFile.Command> commands = new ArrayList<>();
 
-    private void add(String section, String id, String name, String expected, String notes, Consumer<Station> build) {
+    void add(String section, String id, String name, String expected, String notes, Consumer<Station> build) {
         Station s = new Station();
         s.section = section;
         s.id = String.format(Locale.ROOT, "%02d-%s", stations.size() + 1, id);
@@ -592,7 +592,7 @@ public final class JumpCourse {
      * Saves fence, pane and wall connections as explicit states. /setblock doesn't connect a block to the
      * ones placed before it, so without this the real-world build would differ from the map.
      */
-    private void resolveConnections() {
+    void resolveConnections() {
         Map<Long, BlockState> fixed = new java.util.HashMap<>();
         for (Map.Entry<Long, BlockState> e : world.blocks().entrySet()) {
             BlockState st = e.getValue();
@@ -618,7 +618,7 @@ public final class JumpCourse {
     }
 
     /** The blocks of one lane, plus room around them. */
-    private int[] areaOf(Station s) {
+    int[] areaOf(Station s) {
         int[] b = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
         for (Map.Entry<Long, BlockState> e : world.blocks().entrySet()) {
             int x = World.keyX(e.getKey());
@@ -686,7 +686,7 @@ public final class JumpCourse {
         System.out.printf("%d of %d stations solved%n", solved, tried);
     }
 
-    private record Attempt(boolean ok, Plan plan, int fallDamage, int ticks) {}
+    record Attempt(boolean ok, Plan plan, int fallDamage, int ticks) {}
 
     /** Course attempts ignore fall damage: they test whether the jump is made, not what it costs. */
     static final boolean IGNORE_FALL = true;
@@ -699,7 +699,7 @@ public final class JumpCourse {
      * it plays (or after letting go and standing still when it's too short), up to {@link #ROUNDS} plans; after a
      * "no progress" plan look again the way DeadEnds says.
      */
-    private static Attempt attempt(World world, Station s, PlayerSim p, long budgetMs) {
+    static Attempt attempt(World world, Station s, PlayerSim p, long budgetMs) {
         PlanSettings ps = new PlanSettings();
         ps.ignoreFallDamage = s.ignoreFall || IGNORE_FALL;
         ps.maxFallDamagePerJump = s.maxFallDamage;
@@ -795,7 +795,7 @@ public final class JumpCourse {
     static final int EARLY_STOP = 20;
 
     /** Short reason for a failed attempt: the last plan's status, without its numbers. */
-    private static String failure(Attempt a) {
+    static String failure(Attempt a) {
         String st = a.plan == null ? "no plan" : a.plan.status();
         if (a.plan != null && a.plan.complete()) st = a.fallDamage > 0 ? "found, but fall damage" : "found, but missed in replay";
         return st.replaceAll(" ?\\(.*\\)", "").trim();

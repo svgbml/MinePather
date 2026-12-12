@@ -75,11 +75,17 @@ public final class GuideCache {
 
     /** With the rough map that rates the ways out when the goal lies outside the box (see GuideMap). */
     synchronized GuideMap get(World w, int[] b, Goal g, double drop, Set<DeadEnds.Step> d, int jumpBoost, int speed, CoarseMap c) {
+        return get(w, b, g, drop, d, jumpBoost, speed, c, 0);
+    }
+
+    /** With the ticks a unit of {@link Hardness} costs (see GuideMap). */
+    synchronized GuideMap get(World w, int[] b, Goal g, double drop, Set<DeadEnds.Step> d, int jumpBoost, int speed, CoarseMap c,
+                              double hardCost) {
         boolean same = map != null && (w == world || (w.contentKey != 0 && w.contentKey == key))
                 && Arrays.equals(b, bounds) && g.equals(goal) && drop == maxDrop && d.equals(dead)
-                && map.jumpBoost == jumpBoost && map.speed == speed && c == coarseMap;
+                && map.jumpBoost == jumpBoost && map.speed == speed && c == coarseMap && map.hardCost == hardCost;
         if (!same) {
-            map = new GuideMap(w, b, g, drop, d, jumpBoost, speed, c);
+            map = new GuideMap(w, b, g, drop, d, jumpBoost, speed, c, hardCost);
             coarseMap = c;
             world = w;
             key = w.contentKey;

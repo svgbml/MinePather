@@ -34,6 +34,11 @@ final class Snapshot {
      * plans through them and the driver opens them on the way.
      */
     Snapshot(ClientLevel level, int x1, int y1, int z1, int x2, int y2, int z2, boolean openDoors) {
+        this(level, x1, y1, z1, x2, y2, z2, openDoors, java.util.Set.of());
+    }
+
+    /** As above, but the doors and gates at shut (BlockPos.asLong) stay as they are: one under a goal is stood on. */
+    Snapshot(ClientLevel level, int x1, int y1, int z1, int x2, int y2, int z2, boolean openDoors, java.util.Set<Long> shut) {
         int minY = Math.max(Math.min(y1, y2), Compat.minY(level));
         int maxY = Math.min(Math.max(y1, y2), Compat.maxY(level));
         bounds = new int[]{Math.min(x1, x2), minY, Math.min(z1, z2), Math.max(x1, x2), maxY, Math.max(z1, z2)};
@@ -50,7 +55,7 @@ final class Snapshot {
                     var st = level.getBlockState(pos);
                     if (st.isAir()) continue;
                     // the fingerprint below is taken of the open state too, so a door the driver opens changes nothing
-                    if (openDoors) st = opened(st);
+                    if (openDoors && !shut.contains(pos.asLong())) st = opened(st);
                     world.set(x, y, z, convert(level, pos, st));
                     if (st.getBlock() instanceof net.minecraft.world.level.block.CommandBlock) commandBlocks.add(new int[]{x, y, z});
                     key = (key ^ pos.asLong()) * 1099511628211L;
@@ -111,13 +116,18 @@ final class Snapshot {
 
     /** As above; with openDoors, doors and gates a hand opens read open, as in the constructor. */
     static MapFile.Source source(ClientLevel level, boolean openDoors) {
+        return source(level, openDoors, java.util.Set.of());
+    }
+
+    /** As above; the doors and gates at shut (BlockPos.asLong) stay as they are. */
+    static MapFile.Source source(ClientLevel level, boolean openDoors, java.util.Set<Long> shut) {
         Map<net.minecraft.world.level.block.state.BlockState, BlockState> cache = new HashMap<>();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         return (x, y, z) -> {
             if (!level.hasChunk(x >> 4, z >> 4)) return null;
             var st = level.getBlockState(pos.set(x, y, z));
             if (st.isAir()) return null;
-            if (openDoors) st = opened(st);
+            if (openDoors && !shut.contains(pos.asLong())) st = opened(st);
             return Compat.hasOffset(st) ? build(level, pos, st) : cache.computeIfAbsent(st, s -> build(level, pos, s));
         };
     }

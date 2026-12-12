@@ -392,6 +392,7 @@ final class HardRoutes {
             PlanSettings ps = s.settings();
             ps.timeBudgetMs = budget;
             ps.cpuTimeBudget = true;
+            ps.difficulty = Integer.getInteger("difficulty", ps.difficulty); // -Ddifficulty=10: the fastest routes
             long t0 = System.nanoTime();
             RouteRunner.Result r = RouteRunner.run(w, s.player(w), s.goal(), ps, verbose ? System.out : null);
             long wall = (System.nanoTime() - t0) / 1_000_000;

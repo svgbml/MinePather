@@ -10,7 +10,8 @@ import java.util.List;
 
 /**
  * Player movement, ported from Java Edition 1.20.1
- * (LocalPlayer.aiStep -> LivingEntity.aiStep/travel -> Entity.move/collide).
+ * (LocalPlayer.aiStep -> LivingEntity.aiStep/travel -> Entity.move/collide). {@link MoveRules} switches in what
+ * other versions do differently.
  * <p>
  * Coordinates: +x east, +z south, +y up. Yaw 0 = south (+z), 90 = west, 180 = north, -90 = east.
  * One call to {@link #tick} is one game tick. Copy with {@link #copy()} to try moves without changing this one.
@@ -32,6 +33,10 @@ public final class PlayerSim implements Cloneable {
     static final float OFF_LEGACY = 0.2F;        // getOnPosLegacy
 
     public World world;
+    /** Which Minecraft version's movement this player follows. */
+    public MoveRules rules = MoveRules.current;
+    /** Sprinting at the end of the tick before: air acceleration reads it where {@link MoveRules#airSpeedLags}. */
+    public boolean airSprint;
     public double x, y, z, vx, vy, vz;
     public float yaw;
     public Pose pose = Pose.STANDING;
@@ -161,7 +166,10 @@ public final class PlayerSim implements Cloneable {
         crouching = canStand() ? prevSneak : canEnter(Pose.CROUCHING);
         float fwd = (in.forward() ? 1F : 0F) - (in.back() ? 1F : 0F);
         float left = (in.left() ? 1F : 0F) - (in.right() ? 1F : 0F);
-        if (crouching || (pose == Pose.SWIMMING && !inWater)) {
+        boolean slow = crouching || (pose == Pose.SWIMMING && !inWater);
+        float[] squared = rules.newInput ? squareInput(left, fwd, slow, in.useItem()) : null;
+        if (rules.slowStopsSprint && (blind || slow || (in.useItem() && !underWater))) sprinting = false;
+        if (slow) {
             fwd *= 0.3F;
             left *= 0.3F;
         }
@@ -171,15 +179,19 @@ public final class PlayerSim implements Cloneable {
         }
         boolean enough = underWater ? fwd > 1.0E-5F : fwd >= 0.8;
         if (!sprinting && (!inWater || underWater) && enough && in.sprint() && !in.useItem() && !blind) sprinting = true;
-        if (sprinting && (!(fwd > 1.0E-5F) || (horizontalCollision && !minorCollision) || (inWater && !underWater)))
+        if (sprinting && (!(fwd > 1.0E-5F) || (horizontalCollision && (!minorCollision || rules.anyHitStopsSprint)) || (inWater && !underWater)))
             sprinting = false;
         if (inWater && in.sneak()) vy -= 0.04F;
 
         // LivingEntity.aiStep
         if (noJumpDelay > 0) noJumpDelay--;
-        if (Math.abs(vx) < 0.003) vx = 0;
+        if (rules.jointCutoff) {
+            if (vx * vx + vz * vz < 9.0E-6) vx = vz = 0;
+        } else {
+            if (Math.abs(vx) < 0.003) vx = 0;
+            if (Math.abs(vz) < 0.003) vz = 0;
+        }
         if (Math.abs(vy) < 0.003) vy = 0;
-        if (Math.abs(vz) < 0.003) vz = 0;
         xxa = left;
         zza = fwd;
         jumping = in.jump();
@@ -202,12 +214,22 @@ public final class PlayerSim implements Cloneable {
         } else {
             noJumpDelay = 0;
         }
-        xxa *= 0.98F;
-        zza *= 0.98F;
+        if (squared != null) {
+            xxa = squared[0];
+            zza = squared[1];
+        } else {
+            xxa *= 0.98F;
+            zza *= 0.98F;
+        }
         // Player.getSpeed() reads the speed attribute live, so a sprint started this tick counts this tick
         // (checked against the 1.20.1 jar and an in-game trace; LivingEntity's cached speed lags, Player's doesn't)
         speed = (float) attributeSpeed();
         travel();
+        airSprint = sprinting; // Player.aiStep sets the old flyingSpeed after travel
+        if (rules.effectsAfterTravel) { // applyEffectsFromBlocks
+            if (onGround) stepOn(at(onPos(OFF_LEGACY)));
+            insideBlocks();
+        }
 
         // Player.tick: updatePlayerPose
         if (canStand()) pose = in.sneak() ? Pose.CROUCHING : Pose.STANDING;
@@ -227,6 +249,45 @@ public final class PlayerSim implements Cloneable {
                 lastSet = t;
             }
         }
+    }
+
+    /**
+     * The 1.21.5+ input (KeyboardInput.tick, LocalPlayer.modifyInput): the keys as a unit vector, times 0.98, 0.2 for
+     * an item and 0.3 sneaking, then stretched from the circle to the square, all in float.
+     */
+    static float[] squareInput(float left, float fwd, boolean slow, boolean item) {
+        float len = (float) Math.sqrt(left * left + fwd * fwd);
+        if (len < 1.0E-4F) return new float[]{0, 0};
+        float x = left / len, y = fwd / len;
+        x *= 0.98F;
+        y *= 0.98F;
+        if (item) {
+            x *= 0.2F;
+            y *= 0.2F;
+        }
+        if (slow) {
+            x *= 0.3F;
+            y *= 0.3F;
+        }
+        float l = (float) Math.sqrt(x * x + y * y);
+        if (l <= 0F) return new float[]{x, y};
+        float k = 1.0F / l, ux = x * k, uy = y * k;
+        float ax = Math.abs(ux), ay = Math.abs(uy);
+        float r = ay > ax ? ax / ay : ay / ax;
+        float m = Math.min(l * (float) Math.sqrt(1.0F + r * r), 1.0F);
+        return new float[]{ux * m, uy * m};
+    }
+
+    float sin(float r) {
+        return rules.sinDouble ? Mth.sin((double) r) : Mth.sin(r);
+    }
+
+    float cos(float r) {
+        return rules.sinDouble ? Mth.cos((double) r) : Mth.cos(r);
+    }
+
+    BlockState at(int[] p) {
+        return world.get(p[0], p[1], p[2]);
     }
 
     /** Does what a trigger does; false if that changes nothing (an effect you already have). */
@@ -277,12 +338,20 @@ public final class PlayerSim implements Cloneable {
 
     void jumpFromGround() {
         float power = 0.42F * jumpFactor();
-        if (jumpBoost != 0) power += 0.1F * jumpBoost; // a level below 0 (an amplifier over 127) jumps less
-        vy = power;
+        if (jumpBoost != 0 && rules.jumpBoostDouble) vy = (double) power + (double) (0.1F * jumpBoost);
+        else {
+            if (jumpBoost != 0) power += 0.1F * jumpBoost; // a level below 0 (an amplifier over 127) jumps less
+            vy = power;
+        }
         if (sprinting) {
             float r = yaw * Mth.DEG;
-            vx += -Mth.sin(r) * 0.2F;
-            vz += Mth.cos(r) * 0.2F;
+            if (rules.sprintBoostDouble) {
+                vx += (double) -sin(r) * 0.2;
+                vz += (double) cos(r) * 0.2;
+            } else {
+                vx += -Mth.sin(r) * 0.2F;
+                vz += Mth.cos(r) * 0.2F;
+            }
         }
     }
 
@@ -326,6 +395,7 @@ public final class PlayerSim implements Cloneable {
             handleClimbable();
             move(vx, vy, vz);
             if ((horizontalCollision || jumping) && onClimbable()) vy = 0.2;
+            if (rules.gravityAfterMove) grav = vy <= 0 && slowFalling ? 0.01 : 0.08;
             vx *= f2;
             vy = (vy - grav) * (double) 0.98F;
             vz *= f2;
@@ -340,7 +410,7 @@ public final class PlayerSim implements Cloneable {
 
     float frictionSpeed(float bf) {
         if (onGround) return speed * (0.21600002F / (bf * bf * bf));
-        return sprinting ? 0.025999999F : 0.02F;
+        return (rules.airSpeedLags ? airSprint : sprinting) ? rules.sprintAirSpeed : 0.02F;
     }
 
     void moveRelative(float amount) {
@@ -355,7 +425,7 @@ public final class PlayerSim implements Cloneable {
         ix *= amount;
         iz *= amount;
         float r = yaw * Mth.DEG;
-        float s = Mth.sin(r), c = Mth.cos(r);
+        float s = sin(r), c = cos(r);
         vx += ix * c - iz * s;
         vz += iz * c + ix * s;
     }
@@ -399,7 +469,8 @@ public final class PlayerSim implements Cloneable {
         dx = backed[0];
         dz = backed[1];
         double[] r = collide(dx, dy, dz);
-        if (r[0] * r[0] + r[1] * r[1] + r[2] * r[2] > 1.0E-7) {
+        double rl = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
+        if (rl > 1.0E-7 || (rules.tinyMoves && dx * dx + dy * dy + dz * dz - rl < 1.0E-7)) {
             x += r[0];
             y += r[1];
             z += r[2];
@@ -415,11 +486,22 @@ public final class PlayerSim implements Cloneable {
         int[] op = onPos(OFF_LEGACY);
         BlockState st = world.get(op[0], op[1], op[2]);
         checkFall(r[1], st);
-        if (fx) vx = 0;
-        if (fz) vz = 0;
+        if (rules.oldWallStop) { // before 1.18: exact compare, and the z stop puts the old x velocity back
+            double ox = vx;
+            if (dx != r[0]) vx = 0;
+            if (dz != r[2]) {
+                vx = ox;
+                vz = 0;
+            }
+        } else {
+            if (fx) vx = 0;
+            if (fz) vz = 0;
+        }
         if (dy != r[1]) afterFallOn(st);
-        if (onGround) stepOn(st);
-        insideBlocks();
+        if (!rules.effectsAfterTravel) {
+            if (onGround) stepOn(st);
+            insideBlocks();
+        }
         float f = blockSpeedFactor();
         vx *= f;
         vz *= f;
@@ -432,6 +514,7 @@ public final class PlayerSim implements Cloneable {
         double[] v = dx == 0 && dy == 0 && dz == 0 ? new double[]{0, 0, 0} : collideBB(world, ctx, dx, dy, dz, bb, buf);
         boolean fx = dx != v[0], fy = dy != v[1], fz = dz != v[2];
         if ((onGround || (fy && dy < 0)) && (fx || fz)) {
+            if (rules.newStepUp) return stepUp(dx, dy, dz, v, bb, ctx, buf);
             double[] v1 = collideBB(world, ctx, dx, STEP, dz, bb, buf);
             double[] v2 = collideBB(world, ctx, 0, STEP, 0, bb.expandTowards(dx, 0, dz), buf);
             if (v2[1] < STEP) {
@@ -443,6 +526,36 @@ public final class PlayerSim implements Cloneable {
                 double[] t = collideBB(world, ctx, 0, -v1[1] + dy, 0, bb.move(v1[0], v1[1], v1[2]), buf);
                 return new double[]{v1[0] + t[0], v1[1] + t[1], v1[2] + t[2]};
             }
+        }
+        return v;
+    }
+
+    /**
+     * The 1.21+ step-up (Entity.collide): from where the fall stopped (or where you stand), try every height of the
+     * blocks around up to {@link #STEP}, lowest first, and take the first that gets further than not stepping.
+     */
+    double[] stepUp(double dx, double dy, double dz, double[] v, Box bb, Ctx ctx, World.Boxes buf) {
+        boolean landed = dy != v[1] && dy < 0;
+        Box base = landed ? bb.move(0, v[1], 0) : bb;
+        Box sweep = base.expandTowards(dx, STEP, dz);
+        if (!landed) sweep = sweep.expandTowards(0, -1.0E-5F, 0);
+        world.collisionBoxes(sweep, ctx, buf);
+        float skip = (float) v[1];
+        float[] hs = new float[buf.n * 2];
+        int n = 0;
+        for (int k = 0; k < buf.n * 6; k += 6)
+            for (int j = 1; j <= 4; j += 3) {
+                float h = (float) (buf.a[k + j] - base.y0());
+                if (h < 0.0F || h == skip || h > STEP) continue;
+                boolean seen = false;
+                for (int i = 0; i < n && !seen; i++) seen = hs[i] == h;
+                if (!seen) hs[n++] = h;
+            }
+        java.util.Arrays.sort(hs, 0, n);
+        double lift = base.y0() - bb.y0();
+        for (int i = 0; i < n; i++) {
+            double[] a = collideBB(world, ctx, dx, hs[i], dz, base, buf);
+            if (hd2(a) > hd2(v)) return new double[]{a[0], a[1] + lift, a[2]};
         }
         return v;
     }
@@ -510,11 +623,11 @@ public final class PlayerSim implements Cloneable {
 
     /** Player.maybeBackOffFromEdge: sneaking keeps you from walking off edges. */
     double[] backOffEdge(double dx, double dy, double dz) {
-        if (!(dy <= 0 && sneakKey && aboveGround())) return new double[]{dx, dz};
+        if (!((dy <= 0 || rules.backOffRising) && sneakKey && aboveGround())) return new double[]{dx, dz};
         Box bb = bb();
-        while (dx != 0 && noCollision(bb.move(dx, -STEP, 0))) dx = edgeStep(dx);
-        while (dz != 0 && noCollision(bb.move(0, -STEP, dz))) dz = edgeStep(dz);
-        while (dx != 0 && dz != 0 && noCollision(bb.move(dx, -STEP, dz))) {
+        while (dx != 0 && canFall(bb, dx, 0, STEP)) dx = edgeStep(dx);
+        while (dz != 0 && canFall(bb, 0, dz, STEP)) dz = edgeStep(dz);
+        while (dx != 0 && dz != 0 && canFall(bb, dx, dz, STEP)) {
             dx = edgeStep(dx);
             dz = edgeStep(dz);
         }
@@ -527,12 +640,22 @@ public final class PlayerSim implements Cloneable {
     }
 
     boolean aboveGround() {
-        return onGround || (fallDistance < STEP && !noCollision(bb().move(0, fallDistance - STEP, 0)));
+        float fd = rules.clientNoFall ? 0 : fallDistance;
+        return onGround || (fd < STEP && !canFall(bb(), 0, 0, STEP - fd));
+    }
+
+    /** Nothing to stand on within {@code depth} below the box moved by dx, dz (Player.canFallAtLeast in 1.20.5+). */
+    boolean canFall(Box bb, double dx, double dz, float depth) {
+        if (!rules.feetProbe) return noCollision(bb.move(dx, -depth, dz));
+        if (rules.probeInset)
+            return noCollision(new Box(bb.x0() + 1.0E-7 + dx, bb.y0() - depth - 1.0E-7, bb.z0() + 1.0E-7 + dz,
+                    bb.x1() - 1.0E-7 + dx, bb.y0(), bb.z1() - 1.0E-7 + dz));
+        return noCollision(new Box(bb.x0() + dx, bb.y0() - depth - 1.0E-5F, bb.z0() + dz, bb.x1() + dx, bb.y0(), bb.z1() + dz));
     }
 
     boolean minor(double rx, double rz) {
         float r = yaw * Mth.DEG;
-        double s = Mth.sin(r), c = Mth.cos(r);
+        double s = sin(r), c = cos(r);
         double d2 = xxa * c - zza * s;
         double d3 = zza * c + xxa * s;
         double d4 = d2 * d2 + d3 * d3;
@@ -548,12 +671,12 @@ public final class PlayerSim implements Cloneable {
     }
 
     void checkSupporting(boolean ground, double[] movement) {
-        if (ground) {
+        if (ground && rules.supportingBlock) {
             Box bb = bb();
             Box probe = new Box(bb.x0(), bb.y0() - 1.0E-6, bb.z0(), bb.x1(), bb.y0(), bb.z1());
             int[] found = findSupport(probe);
             if (found == null && !onGroundNoBlocks) {
-                if (movement != null) supporting = findSupport(probe.move(-movement[0], 0, -movement[2]));
+                if (movement != null) supporting = found = findSupport(probe.move(-movement[0], 0, -movement[2]));
             } else {
                 supporting = found;
             }
@@ -565,6 +688,7 @@ public final class PlayerSim implements Cloneable {
     }
 
     int[] onPos(float off) {
+        if (!rules.supportingBlock) return centreOnPos(off);
         if (supporting != null) {
             if (!(off > 1.0E-5F)) return supporting;
             BlockState st = world.get(supporting[0], supporting[1], supporting[2]);
@@ -575,24 +699,41 @@ public final class PlayerSim implements Cloneable {
         return new int[]{bx(), Mth.floor(y - off), bz()};
     }
 
+    /** Before 1.20: the block under the centre, or the fence, wall or gate a block lower when that is air. */
+    int[] centreOnPos(float off) {
+        if (off == OFF_MOVEMENT) return new int[]{bx(), Mth.floor(y - 0.5000001), bz()};
+        int[] p = {bx(), Mth.floor(y - off), bz()};
+        BlockState st = world.get(p[0], p[1], p[2]);
+        if (st == null || Blocks.AIR.contains(st.name)) {
+            BlockState below = world.get(p[0], p[1] - 1, p[2]);
+            String n = below == null ? "" : below.name;
+            if (Blocks.isFence(n) || Blocks.isWall(n) || Blocks.isGate(n)) p[1]--;
+        }
+        return p;
+    }
+
     // --- block effects ---
     void checkFall(double dy, BlockState st) {
         if (!inWater) updateFluids();
+        if (rules.newFallDamage && !inWater && dy < 0) fallDistance -= (float) dy; // 1.21.5+: the landing tick counts
         if (onGround) {
             if (fallDistance > 0) {
                 String n = st == null ? "air" : st.name;
                 float mult = 1.0F;
-                if (n.equals("slime_block") && !sneakKey) mult = 0;
+                if (n.equals("slime_block") && (!sneakKey || rules.slimeNoDamage)) mult = 0;
                 else if (n.equals("hay_block") || n.equals("honey_block")) mult = 0.2F;
                 else if (Blocks.isBed(n)) mult = 0.5F;
-                int dmg = Math.max(0, (int) Math.ceil((fallDistance - 3.0F - jumpBoost) * mult));
+                int dmg = rules.newFallDamage
+                        ? Math.max(0, Mth.floor((fallDistance + 1.0E-6 - 3.0 - jumpBoost) * mult))
+                        : Math.max(0, (int) Math.ceil((fallDistance - 3.0F - jumpBoost) * mult));
                 lastFallDistance = fallDistance;
                 lastFallDamage = dmg;
                 totalFallDamage += dmg;
             }
             fallDistance = 0;
-        } else if (dy < 0) {
-            fallDistance -= (float) dy;
+        } else if (dy < 0 && !rules.newFallDamage) {
+            if (rules.fallInDouble) fallDistance = (float) (fallDistance - dy);
+            else fallDistance -= (float) dy;
         }
     }
 
@@ -623,8 +764,9 @@ public final class PlayerSim implements Cloneable {
 
     void insideBlocks() {
         Box bb = bb();
-        int x0 = Mth.floor(bb.x0() + 1e-7), y0 = Mth.floor(bb.y0() + 1e-7), z0 = Mth.floor(bb.z0() + 1e-7);
-        int x1 = Mth.floor(bb.x1() - 1e-7), y1 = Mth.floor(bb.y1() - 1e-7), z1 = Mth.floor(bb.z1() - 1e-7);
+        double e = rules.insideInset;
+        int x0 = Mth.floor(bb.x0() + e), y0 = Mth.floor(bb.y0() + e), z0 = Mth.floor(bb.z0() + e);
+        int x1 = Mth.floor(bb.x1() - e), y1 = Mth.floor(bb.y1() - e), z1 = Mth.floor(bb.z1() - e);
         if (world.anyInside(x0, x1, y0, y1, z0, z1)) insideBlocks(x0, x1, y0, y1, z0, z1);
         if (inLava) hazard = true;
     }
@@ -645,12 +787,13 @@ public final class PlayerSim implements Cloneable {
                     else if (n.equals("powder_snow") && ix == bx() && iy == by() && iz == bz())
                         makeStuck(new double[]{0.9F, 1.5, 0.9F});
                     else if (n.equals("honey_block") && slidingOnHoney(ix, iy, iz)) {
-                        if (vy < -0.13) {
-                            double k = -0.05 / vy;
+                        double old = honeyVy();
+                        if (old < -0.13) {
+                            double k = -0.05 / old;
                             vx *= k;
                             vz *= k;
                         }
-                        vy = -0.05;
+                        vy = rules.effectsAfterTravel ? (-0.05 - 0.08) * (double) 0.98F : -0.05;
                         fallDistance = 0;
                     }
                 }
@@ -661,8 +804,13 @@ public final class PlayerSim implements Cloneable {
         stuck = mult;
     }
 
+    /** The velocity honey tests: from 1.21.2 on it runs after gravity and drag, so it undoes them (getOldDeltaY). */
+    double honeyVy() {
+        return rules.effectsAfterTravel ? vy / (double) 0.98F + 0.08 : vy;
+    }
+
     boolean slidingOnHoney(int px, int py, int pz) {
-        if (onGround || y > py + 0.9375 - 1.0E-7 || vy >= -0.08) return false;
+        if (onGround || y > py + 0.9375 - 1.0E-7 || honeyVy() >= -0.08) return false;
         double d0 = Math.abs(px + 0.5 - x), d1 = Math.abs(pz + 0.5 - z);
         double d2 = 0.4375 + 0.6F / 2.0F;
         return d0 + 1.0E-7 > d2 || d1 + 1.0E-7 > d2;
@@ -696,7 +844,7 @@ public final class PlayerSim implements Cloneable {
             underWater = false;
             return;
         }
-        double eye = y + pose.eye - 0.11111111F;
+        double eye = rules.eyeNoOffset ? y + pose.eye : y + pose.eye - 0.11111111F;
         int ex = bx(), ey = Mth.floor(eye), ez = bz();
         float h = world.fluidHeight(ex, ey, ez, "water");
         underWater = h > 0 && (float) ey + h > eye;
