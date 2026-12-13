@@ -149,7 +149,7 @@ final class Screens {
     }
 
     static final class Menu extends Base {
-        private Button stop;
+        private Button stop, another;
 
         Menu(Screen parent) {
             super("MinePather", null, parent);
@@ -162,7 +162,9 @@ final class Screens {
             tip(button("Checkpoints… (" + driver().checkpoints.size() + ")", x, y + 24, 200, b -> minecraft.setScreen(new Checkpoints(this))), "Points to pass, in order, before the goal. Same as #checkpoint");
             tip(button("Waypoints…", x, y + 48, 200, b -> minecraft.setScreen(new WaypointList(this))), "Waypoints of Xaero's Minimap and JourneyMap for this world. Same as #waypoints");
             tip(button("Save chunks around me", x, y + 72, 200, b -> MinePatherClient.run("export chunks " + MinePatherClient.exportRadius)), "Save the loaded chunks for the offline lab. Same as #export chunks");
-            stop = button("Stop route", x, y + 96, 200, b -> MinePatherClient.run("stop"));
+            stop = button("Stop route", x, y + 96, 98, b -> MinePatherClient.run("stop"));
+            another = tip(button("Another way", x + 102, y + 96, 98, b -> runAndClose("alternative")),
+                    "The route goes where you can't (an invisible border, a button or door you can't use): wall it off and find another way. Same as #alternative");
             button("Settings…", x, y + 132, 98, b -> minecraft.setScreen(new Settings(this)));
             button("Done", x + 102, y + 132, 98, b -> onClose());
             tick();
@@ -172,6 +174,7 @@ final class Screens {
         public void tick() {
             Driver d = driver();
             stop.active = d.busy();
+            another.active = d.busy() && !d.previewRunning();
             stop.setMessage(Compat.text(d.busy() && !d.active() && !d.previewRunning() ? "Clear path" : "Stop route"));
         }
 

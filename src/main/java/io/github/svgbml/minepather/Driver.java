@@ -190,10 +190,13 @@ final class Driver {
             }
         int k = io.github.svgbml.minepather.core.plan.PlanArea.PREVIEW_SKIN;
         Snapshot snap = new Snapshot(mc.level, box[0] - k, box[1], box[2] - k, box[3] + k, box[4], box[5] + k, null, java.util.Set.of(), true);
+        wallsFor(mc.level);
+        barriers.apply(snap.world);
         int[] mb = {box[0], Math.max(box[1], snap.bounds[1]), box[2], box[3], snap.bounds[4], box[5]};
         PlayerSim start = PlayerState.toSim(snap, p);
         PlanSettings s = settings.copy();
         s.memory = Memory.current();
+        s.barriers = barriers;
         java.util.concurrent.atomic.AtomicBoolean cancelled = previewStop;
         inLevel = mc.level;
         shownGoals = legs;
@@ -264,6 +267,60 @@ final class Driver {
             return;
         }
         if (previewing != null && previewing.isDone()) previewDone();
+    }
+
+    /**
+     * Columns a goto couldn't get through, or that #alternative walled off (core Barriers): walls in every copy of the
+     * world planned in, #path's too.
+     */
+    private io.github.svgbml.minepather.core.plan.Barriers barriers = new io.github.svgbml.minepather.core.plan.Barriers();
+    /** The world the walls were learned in; weak, as the walls outlive the goto but shouldn't keep an old world. */
+    private java.lang.ref.WeakReference<Object> barriersLevel = new java.lang.ref.WeakReference<>(null);
+
+    /** Walls stay for one world (same server, same dimension), for the next gotos and paths too: a new world starts without. */
+    private void wallsFor(Object level) {
+        if (level == barriersLevel.get()) return;
+        barriers = new io.github.svgbml.minepather.core.plan.Barriers();
+        barriersLevel = new java.lang.ref.WeakReference<>(level);
+    }
+
+    int walls() {
+        return barriers.size();
+    }
+
+    void clearWalls() {
+        barriers = new io.github.svgbml.minepather.core.plan.Barriers();
+    }
+
+    /**
+     * #alternative: the route shown (or walked) goes where the player can't (an invisible border, a button or door they
+     * can't use). Walls along the rest of it (core Barriers.avoid), and the search again, so it finds another way.
+     * The walls stay, as learned ones do, until #walls clear.
+     */
+    void alternative(Messages.Source source) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null) return;
+        java.util.List<double[]> path = previewing == null ? shownPath : null;
+        int from = 0;
+        java.util.List<Goal> goals = shownGoals;
+        boolean walking = false;
+        if (path == null) {
+            say("no route to find another way round: #path first");
+            return;
+        }
+        wallsFor(mc.level);
+        java.util.List<double[]> keep = new java.util.ArrayList<>();
+        keep.add(new double[]{p.getX(), p.getY(), p.getZ()});
+        if (from < path.size()) keep.add(path.get(from));
+        for (Goal g : goals) keep.add(new double[]{g.x() + 0.5, g.y(), g.z() + 0.5});
+        int n = barriers.avoid(path, from, keep);
+        if (n == 0) {
+            say("the route only runs near you and the goal: nothing to go round");
+            return;
+        }
+        say("walled off " + n + " spots along the old route, looking for another way (#walls clear undoes it)");
+        preview(goals.get(goals.size() - 1), source);
     }
 
 

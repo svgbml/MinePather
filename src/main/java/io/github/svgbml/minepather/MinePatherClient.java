@@ -81,6 +81,9 @@ public final class MinePatherClient implements ClientModInitializer {
             "difficulty [0-10]: how hard the jumps may be. 10 takes the fastest route however hard, lower takes a longer route with easier jumps (default 8)",
             "toggle [name] [true or false]: switch what the route may use: "
                     + String.join(", ", TOGGLES.stream().map(Toggle::name).toList()) + " (all on by default); no name lists them",
+            "alternative: the route goes where you can't (an invisible border, a button or door you can't use): wall it off and find another way",
+            "walls: how many places #alternative walled off",
+            "walls clear: forget them",
             "forget: forget the routes remembered in this world (this dimension)",
             "forget here: forget the remembered routes within 16 blocks of you",
             "export <radius>: save the blocks around you for the offline lab (radius up to 256)",
@@ -216,6 +219,19 @@ public final class MinePatherClient implements ClientModInitializer {
                             return 1;
                         }))))
                 .then(literal("waypoints").executes(MinePatherClient::listWaypoints))
+                .then(literal("alternative").executes(c -> {
+                    DRIVER.alternative(Messages.Source.COMMAND);
+                    return 1;
+                }))
+                .then(literal("walls").executes(c -> {
+                    c.getSource().sendFeedback(Compat.text("[MinePather] " + DRIVER.walls()
+                            + " columns taken as walls here (places it found it can't get through, or #alternative walled off); walls clear forgets them"));
+                    return 1;
+                }).then(literal("clear").executes(c -> {
+                    DRIVER.clearWalls();
+                    c.getSource().sendFeedback(Compat.text("[MinePather] walls forgotten"));
+                    return 1;
+                })))
                 .then(literal("stop").executes(c -> {
                     DRIVER.stop("stopped");
                     Messages.clear(); // the leftover lines of the run go too

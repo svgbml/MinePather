@@ -74,6 +74,8 @@ Version 0.1.0 didn't know `#` yet: there, a `#` message went to the server as no
 | `#difficulty [0-10]` | How hard the jumps on a route may be (default 8, also a slider in Settings). 10 takes the fastest route however hard its jumps; lower takes a longer route with easier jumps. Without a number it shows the current setting. |
 | `#barriers [true\|false]` | Show or hide the red boxes on barriers near you (same as **B**; without an argument it switches). |
 | `#toggle [name] [true\|false]` | Switch what a route may use (also **Settings > Toggles**): `neos`, `headhitters` and `airturns` (jumps that steer in the air, round a corner or a wall; off turns neos off too). All on by default. Without a name it lists them; without true or false it switches. |
+| `#alternative` | The route goes where you can't (an invisible border, a button or door you can't use): wall off the rest of the shown path, except near you and the goal, and find another way. Use it again to wall off more. Also **Another way** in the menu. `#path` checks a route only with its own physics, so a shown path can still go where you can't.|
+| `#walls` / `#walls clear` | How many places are taken as walls here (walled off by `#alternative`), or forget them. They last until you leave the world. |
 | `#forget` | Forget the routes remembered in this world (this dimension only); see Route memory below. |
 | `#forget here` | Forget the remembered routes within 16 blocks of you. |
 | `#export <radius>` | Save the blocks within that many blocks of you to `.minecraft/minepather/exports/` for the offline lab. |
