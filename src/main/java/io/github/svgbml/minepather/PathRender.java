@@ -31,9 +31,9 @@ final class PathRender {
 
     static void render(PoseStack ps) {
         Driver d = MinePatherClient.DRIVER;
-        List<double[]> path = d.pathToDraw();
+        List<double[]> path = showRoute ? d.pathToDraw() : null;
         List<Goal> goals = d.goalsToDraw();
-        List<Section> memory = goals.isEmpty() ? List.of() : d.memoryToDraw();
+        List<Section> memory = goals.isEmpty() || !showRoute ? List.of() : d.memoryToDraw();
         LongOpenHashSet barriers = Barriers.on ? Barriers.solid : null;
         if (barriers != null && barriers.isEmpty()) barriers = null;
         if ((path == null || path.size() < 2) && goals.isEmpty() && barriers == null) return;
@@ -195,6 +195,8 @@ final class PathRender {
      */
     static final float LIFT = 0.15f;
 
+    /** Draw the route's line (#path hide / show); the goal and checkpoint boxes show either way. */
+    static boolean showRoute = true;
     /** Colour the route by how hard each jump is (Settings); off, it is all blue. */
     static boolean byDifficulty = true;
     private static final float[] WALK = {0.33f, 0.85f, 1f}, EASY = {1f, 0.9f, 0.2f}, HARD = {1f, 0.2f, 0.2f};

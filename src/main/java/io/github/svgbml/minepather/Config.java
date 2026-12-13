@@ -52,6 +52,7 @@ final class Config {
             MinePatherClient.exportRadius = number(o, "exportRadius", MinePatherClient.exportRadius);
             PathRender.byDifficulty = flag(o, "colourByDifficulty", PathRender.byDifficulty);
             Coach.on = flag(o, "coach", Coach.on);
+            PathRender.showRoute = flag(o, "showRoute", PathRender.showRoute);
             if (o.has("checkpoints") && o.get("checkpoints").isJsonObject()) checkpoints = o.getAsJsonObject("checkpoints");
         } catch (Exception e) {
             // a file edited by hand into something unreadable: keep the defaults, and write a good one on the next change
@@ -98,6 +99,7 @@ final class Config {
         o.addProperty("exportRadius", MinePatherClient.exportRadius);
         o.addProperty("colourByDifficulty", PathRender.byDifficulty);
         o.addProperty("coach", Coach.on);
+        o.addProperty("showRoute", PathRender.showRoute);
         if (world != null) checkpoints.add(world, list(d.checkpoints));
         o.add("checkpoints", checkpoints);
         return o;

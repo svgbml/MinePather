@@ -68,6 +68,7 @@ public final class MinePatherClient implements ClientModInitializer {
             "path <x> <y> <z> | <x> <z>: find the route and draw it, without walking it",
             "keys (Options > Controls > Key Binds > MinePather): H draws the path to the block you look at, X stops, M opens the menu, B shows barriers",
             "path clear: hide the drawn path",
+            "path hide | show: stop or start drawing the route's line (also while walking); the goal boxes stay",
             "checkpoint add <x> <y> <z> | here: path passes these in order first",
             "checkpoint list | clear | remove <number>",
             "waypoints: list the waypoints of Xaero's Minimap and JourneyMap for this world",
@@ -180,6 +181,8 @@ public final class MinePatherClient implements ClientModInitializer {
                             c.getSource().sendFeedback(Compat.text("[MinePather] path cleared"));
                             return 1;
                         }))
+                        .then(literal("hide").executes(c -> showRoute(c.getSource(), false)))
+                        .then(literal("show").executes(c -> showRoute(c.getSource(), true)))
                         .then(literal("waypoint").then(argument("name", StringArgumentType.greedyString())
                                 .suggests(MinePatherClient::waypointNames).executes(c -> toWaypoint(c, true))))
                         .then(argument("x", IntegerArgumentType.integer())
@@ -314,6 +317,12 @@ public final class MinePatherClient implements ClientModInitializer {
     private static int toggle(FabricClientCommandSource source, Toggle t, boolean on) {
         t.set().accept(DRIVER.settings, on);
         source.sendFeedback(Compat.text("[MinePather] " + t.label() + ": " + (on ? "on" : "off") + " (" + t.what() + ")"));
+        return 1;
+    }
+
+    private static int showRoute(FabricClientCommandSource source, boolean on) {
+        PathRender.showRoute = on;
+        source.sendFeedback(Compat.text("[MinePather] route line " + (on ? "shown" : "hidden: #path show brings it back")));
         return 1;
     }
 

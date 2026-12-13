@@ -61,6 +61,7 @@ Version 0.1.0 didn't know `#` yet: there, a `#` message went to the server as no
 | `#help` | List the commands. |
 | `#path <x> <y> <z>` / `#path <x> <z>` | Find the route (through the checkpoints) and draw it. Every plan is played in the physics instead of the game, so it takes as long as the planning does. The chat says how many seconds of running it is, or that it only got part of the way. The goal and checkpoints must be within 256 blocks of you, in loaded chunks. |
 | `#path clear` | Hide the drawn path (`#stop` does too). |
+| `#path hide` / `#path show` | Stop or start drawing the route's line, also while walking; the goal boxes stay. Saved, and in Settings as Show route. |
 | `#checkpoint add <x> <y> <z>` | Add a checkpoint. A path first goes to each checkpoint in order, then to its goal. Checkpoints stay until you clear them, so a long route can be split into parts. |
 | `#checkpoint here` | Add a checkpoint at the block your feet are in. |
 | `#checkpoint list` / `clear` / `remove <number>` | Show, clear or remove checkpoints. |

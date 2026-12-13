@@ -498,6 +498,9 @@ final class Screens {
                     "On a path you run yourself: the keys to press now and a ghost that runs it ahead of you. Same as #coach");
             tip(button("Toggles…", l, y + 120, 150, b -> minecraft.setScreen(new Toggles(this))),
                     "Switch what the route may use: doors, gates, trapdoors and kinds of jumps. Same as #toggle");
+            tip(toggle(r, y + 120, 150, on -> "Show route: " + (on ? "ON" : "OFF"), PathRender.showRoute,
+                    on -> MinePatherClient.run("path " + (on ? "show" : "hide"))),
+                    "Draw the route's line; off hides it, also while walking. The goal boxes stay. Same as #path hide / show");
             tip(button("Developer tools…", l, height - 27, 150, b -> minecraft.setScreen(new Dev(this))), "Test maps and checks for working on the planner");
             button("Done", r, height - 27, 150, b -> onClose());
         }
