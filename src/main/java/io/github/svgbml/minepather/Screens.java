@@ -478,7 +478,7 @@ final class Screens {
             tip(toggle(l, y, 150, on -> "Ignore fall damage: " + (on ? "ON" : "OFF"), s.ignoreFallDamage,
                     on -> MinePatherClient.run("ignorefall " + on)),
                     "For maps with fall damage turned off: the planner then takes any drop. Same as #ignorefall");
-            tip(add(new RadiusSlider(r, y)), "How many chunks around you K and the menu save (1 to 12)");
+            tip(add(new RadiusSlider(r, y)), "How many chunks around you K and the menu save (1 to " + RadiusSlider.MAX + ")");
             tip(toggle(l, y + 24, 150, on -> "Show barriers: " + (on ? "ON" : "OFF"), Barriers.on,
                     on -> MinePatherClient.run("barriers " + on)),
                     "Draws a red box on the barriers within 64 blocks of you. Same as B and #barriers");
@@ -686,13 +686,16 @@ final class Screens {
     }
 
     static final class RadiusSlider extends AbstractSliderButton {
+        /** The most chunks K and the menu save: as far as a client can load (render distance 32). */
+        static final int MAX = 12;
+
         RadiusSlider(int x, int y) {
-            super(x, y, 150, 20, Compat.text(""), (MinePatherClient.exportRadius - 1) / 11.0);
+            super(x, y, 150, 20, Compat.text(""), (Math.min(MinePatherClient.exportRadius, MAX) - 1) / (MAX - 1.0));
             updateMessage();
         }
 
         private int radius() {
-            return 1 + (int) Math.round(value * 11);
+            return 1 + (int) Math.round(value * (MAX - 1));
         }
 
         @Override
