@@ -47,7 +47,7 @@ Een lijst met verbeteringen en nieuwe functies, gebaseerd op de stand van 12 dec
 1. **Ontbrekende versies** (klein per versie): 1.20.2 en 1.21.2 tot 1.21.3. Vaak volstaan een `gradle.properties` en een paar `//?`-voorwaarden.
 2. **1.8.9 via Legacy Fabric of Ornithe** (groot). Veel parkourspelers en de meeste parkourservers zitten nog op 1.8.9. Sectie 9 van [PARKOUR_JUMPS.md](PARKOUR_JUMPS.md) somt de natuurkundige verschillen al op; `MoveRules` kan ze opnemen.
 3. **Minecraft 26.x** (middel). Vraagt Java 25 voor het bouwen; zet dat in een aparte bouwstap zodat de rest op JDK 21 blijft.
-4. **Uitbrengen op Modrinth en CurseForge** (klein). Laat een GitHub Actions-workflow bij een versietag alle jars bouwen en uploaden, voor beide edities.
+4. ~~**Uitbrengen op Modrinth en CurseForge**~~ Vervallen: de code is grotendeels met AI geschreven, en Modrinth weigert projecten die vooral uit AI-output bestaan. De jars blijven alleen op GitHub.
 
 ## 4. Testen en gereedschap
 
