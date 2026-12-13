@@ -23,8 +23,6 @@ final class Barriers {
 
     /** How far around the player it looks, in blocks (whole chunk sections, so a little further at the corners). */
     static final int RADIUS = 64, HEIGHT = 48;
-    /** A barrier found earlier stays shown up to this far away, though it isn't looked at again. */
-    static final int KEEP = RADIUS + 32;
     /** At most this many boxes (the nearest), so a map walled in barriers doesn't slow the game down. */
     static final int MAX = 8192;
 
@@ -45,41 +43,48 @@ final class Barriers {
         if (!on || mc.player == null || mc.level == null) return;
         if (wait-- <= 0) {
             wait = 10; // look around again twice a second
-            scan(mc);
+            solid = scan(mc, BARRIER, solid, RADIUS, HEIGHT);
         }
     }
 
-    private static void scan(Minecraft mc) {
+    /**
+     * The blocks that {@code match} within {@code radius} blocks of the player across and {@code height} up and down,
+     * in loaded chunks (sections whose palette has none skipped), plus those of {@code before} outside the sections
+     * looked at that are still within radius + 32; at most {@link #MAX}, the nearest.
+     */
+    static LongOpenHashSet scan(Minecraft mc, Predicate<BlockState> match, LongOpenHashSet before, int radius, int height) {
+        int keep = radius + 32;
         int px = Compat.blockX(mc.player), py = Compat.blockY(mc.player), pz = Compat.blockZ(mc.player);
         int minY = Compat.minY(mc.level), base = minY >> 4;
-        int sy0 = Math.max(minY, py - HEIGHT) >> 4, sy1 = Math.min(Compat.maxY(mc.level), py + HEIGHT) >> 4;
-        int cx0 = (px - RADIUS) >> 4, cx1 = (px + RADIUS) >> 4, cz0 = (pz - RADIUS) >> 4, cz1 = (pz + RADIUS) >> 4;
+        int sy0 = Math.max(minY, py - height) >> 4, sy1 = Math.min(Compat.maxY(mc.level), py + height) >> 4;
+        int cx0 = (px - radius) >> 4, cx1 = (px + radius) >> 4, cz0 = (pz - radius) >> 4, cz1 = (pz + radius) >> 4;
         LongOpenHashSet next = new LongOpenHashSet();
         // keep what was found before outside the sections looked at now, while it is near enough
-        for (long at : solid) {
+        for (long at : before) {
             int x = BlockPos.getX(at), y = BlockPos.getY(at), z = BlockPos.getZ(at);
             boolean looked = (x >> 4) >= cx0 && (x >> 4) <= cx1 && (z >> 4) >= cz0 && (z >> 4) <= cz1
                     && (y >> 4) >= sy0 && (y >> 4) <= sy1;
-            if (!looked && Math.abs(x - px) <= KEEP && Math.abs(z - pz) <= KEEP && Math.abs(y - py) <= KEEP)
+            if (!looked && Math.abs(x - px) <= keep && Math.abs(z - pz) <= keep && Math.abs(y - py) <= keep)
                 next.add(at);
         }
         for (int cx = cx0; cx <= cx1; cx++)
             for (int cz = cz0; cz <= cz1; cz++) {
+                if (!Compat.loaded(mc.level, cx, cz)) continue;
                 LevelChunkSection[] sections = mc.level.getChunk(cx, cz).getSections();
                 for (int sy = sy0; sy <= sy1; sy++) {
                     int i = sy - base;
                     if (i < 0 || i >= sections.length) continue;
                     LevelChunkSection s = sections[i];
                     // before 1.18 an empty section is null; maybeHas reads only the palette
-                    if (s == null || !s.maybeHas(BARRIER)) continue;
+                    if (s == null || !s.maybeHas(match)) continue;
                     for (int y = 0; y < 16; y++)
                         for (int z = 0; z < 16; z++)
                             for (int x = 0; x < 16; x++)
-                                if (s.getBlockState(x, y, z).getBlock() == Blocks.BARRIER)
+                                if (match.test(s.getBlockState(x, y, z)))
                                     next.add(BlockPos.asLong((cx << 4) + x, (sy << 4) + y, (cz << 4) + z));
                 }
             }
-        solid = next.size() > MAX ? nearest(next, px, py, pz) : next;
+        return next.size() > MAX ? nearest(next, px, py, pz) : next;
     }
 
     /** The {@link #MAX} of these nearest to px py pz. */

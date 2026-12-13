@@ -44,7 +44,8 @@ Before that, run messages move to the screen: anything I start with a key report
 19. As a player, I want walking that has come back down near the starting height saved as a ground section too (ground2, ground3…), so that a route over a wall and back down reads correctly.
 20. As a player, I want a run of jumps that goes mostly up saved as a climb, so that "up the tree" is its own piece.
 21. As a player, I want a run of jumps that goes mostly across saved as a separate climb, so that "tree to tree onto the roof" can be reused or ignored on its own.
-22. As a player, I want a new climb to start whenever the jumps switch between mostly up and mostly across, so that one tree's climb can lead to different buildings.
+22. As a player, I want a new climb to start when the jumps switch between mostly up and mostly across for at least three jumps, so that one tree's climb can lead to different buildings, while a jump or two the other way doesn't cut a climb in pieces.
+22a. As a player, I want a single jump over a ditch or gap at the starting height to stay part of the ground, and sprint-jumping along a floor never to count as climbing, so that a walk over flat land is saved as one ground section.
 23. As a player, I want going up a ladder or vines, or swimming up, to count as a climb that goes up, so that those ways up are remembered like trees.
 24. As a player, I want four or more blocks of jump-free walking at height saved as a platform, so that a roof or wide treetop between climbs is its own piece.
 25. As a player, I want a single step up while walking at height to stay part of the platform, so that small steps don't chop a roof into pieces.

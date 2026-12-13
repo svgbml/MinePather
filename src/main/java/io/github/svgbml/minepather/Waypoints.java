@@ -95,7 +95,7 @@ final class Waypoints {
     /** Where the feet go: the waypoint's block, or for one without a height the top of its column (chunk loaded). */
     static Goal goal(Minecraft mc, Waypoint w) {
         if (w.y() != null) return new Goal(w.x(), w.y(), w.z());
-        if (mc.level == null || !mc.level.hasChunk(w.x() >> 4, w.z() >> 4)) return null;
+        if (mc.level == null || !Compat.loaded(mc.level, w.x() >> 4, w.z() >> 4)) return null;
         return new Goal(w.x(), mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, w.x(), w.z()), w.z());
     }
 

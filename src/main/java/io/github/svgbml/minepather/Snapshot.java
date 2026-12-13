@@ -60,7 +60,7 @@ final class Snapshot {
         List<int[]> commandBlocks = new ArrayList<>();
         for (int x = bounds[0]; x <= bounds[3]; x++)
             for (int z = bounds[2]; z <= bounds[5]; z++) {
-                if (!level.hasChunk(x >> 4, z >> 4)) continue;
+                if (!Compat.loaded(level, x >> 4, z >> 4)) continue;
                 int top = toSurface ? Math.max(maxY, Math.min(level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1, Compat.maxY(level))) : maxY;
                 bounds[4] = Math.max(bounds[4], top);
                 for (int y = minY; y <= top; y++) {
@@ -133,7 +133,7 @@ final class Snapshot {
         Map<net.minecraft.world.level.block.state.BlockState, BlockState> cache = new HashMap<>();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         return (x, y, z) -> {
-            if (!level.hasChunk(x >> 4, z >> 4)) return null;
+            if (!Compat.loaded(level, x >> 4, z >> 4)) return null;
             var st = level.getBlockState(pos.set(x, y, z));
             if (st.isAir()) return null;
             if (doors != null && !shut.contains(pos.asLong())) st = opened(level, pos, st, doors);

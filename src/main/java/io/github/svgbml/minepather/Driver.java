@@ -186,7 +186,7 @@ final class Driver {
             return;
         }
         for (Goal l : legs)
-            if (!mc.level.hasChunk(l.x() >> 4, l.z() >> 4)) {
+            if (!Compat.loaded(mc.level, l.x() >> 4, l.z() >> 4)) {
                 fail("can't find a path to " + l + ": its chunk isn't loaded");
                 return;
             }

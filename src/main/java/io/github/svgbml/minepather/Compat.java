@@ -84,6 +84,36 @@ final class Compat {
         *///?}
     }
 
+    static Iterable<net.minecraft.world.entity.EntityType<?>> entityTypes() {
+        //? if >=1.19.3 {
+        return net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
+        //?} else {
+        /*return net.minecraft.core.Registry.ENTITY_TYPE;
+        *///?}
+    }
+
+    static String entityId(net.minecraft.world.entity.EntityType<?> t) {
+        //? if >=1.19.3 {
+        return net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(t).toString();
+        //?} else {
+        /*return net.minecraft.core.Registry.ENTITY_TYPE.getKey(t).toString();
+        *///?}
+    }
+
+    /** The ids of the biomes this world has (the server sends them), e.g. minecraft:cherry_grove. */
+    static java.util.List<String> biomeIds(Level level) {
+        //? if >=1.21.2 {
+        /*var reg = level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BIOME);
+        *///?} elif >=1.19.3 {
+        var reg = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME);
+        //?} else {
+        /*var reg = level.registryAccess().registryOrThrow(net.minecraft.core.Registry.BIOME_REGISTRY);
+        *///?}
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        for (var k : reg.keySet()) ids.add(k.toString());
+        return ids;
+    }
+
     /** How far the current frame is between two game ticks, 0 to 1. */
     static float partialTick(Minecraft mc) {
         //? if >=1.21.2 {
@@ -260,5 +290,66 @@ final class Compat {
         *///?} else {
         /*return st.getBlock().getOffsetType() != net.minecraft.world.level.block.state.BlockBehaviour.OffsetType.NONE;
         *///?}
+    }
+    /** The biome's id at pos, like minecraft:cherry_grove. */
+    static String biome(Level level, net.minecraft.core.BlockPos pos) {
+        //? if >=1.21.11 {
+        /*return level.getBiome(pos).unwrapKey().map(k -> k.identifier().toString()).orElse("");
+        *///?} elif >=1.18.2 {
+        return level.getBiome(pos).unwrapKey().map(k -> k.location().toString()).orElse("");
+        //?} else {
+        /*var key = level.registryAccess().registryOrThrow(net.minecraft.core.Registry.BIOME_REGISTRY).getKey(level.getBiome(pos));
+        return key == null ? "" : key.toString();
+        *///?}
+    }
+
+    /**
+     * What tells a player head's look from others: the skin URL in its profile (see Hunt.skinUrl), else "name:" and
+     * the owner's name; null for a block that isn't a head with an owner.
+     */
+    static String skin(net.minecraft.world.level.block.entity.BlockEntity be) {
+        if (!(be instanceof net.minecraft.world.level.block.entity.SkullBlockEntity s) || s.getOwnerProfile() == null) return null;
+        var p = s.getOwnerProfile();
+        //? if >=1.21.9 {
+        /*var props = p.partialProfile().properties();
+        String name = p.name().orElse(null);
+        *///?} elif >=1.20.5 {
+        /*var props = p.properties();
+        String name = p.name().orElse(null);
+        *///?} else {
+        var props = p.getProperties();
+        String name = p.getName();
+        //?}
+        for (var prop : props.get("textures")) {
+            //? if >=1.20.2 {
+            /*String url = io.github.svgbml.minepather.core.find.Hunt.skinUrl(prop.value());
+            *///?} else {
+            String url = io.github.svgbml.minepather.core.find.Hunt.skinUrl(prop.getValue());
+            //?}
+            if (url != null) return url;
+        }
+        return name == null || name.isEmpty() ? null : "name:" + name;
+    }
+
+    /**
+     * Whether the client holds chunk cx, cz. Not Level.hasChunk: on the client (ClientLevel) that says yes to every
+     * chunk, loaded or not, and an unloaded one reads as air.
+     */
+    static boolean loaded(Level level, int cx, int cz) {
+        return level.getChunkSource().getChunkNow(cx, cz) != null;
+    }
+
+    /** The name in a player's profile (the tab list's entries). */
+    static String profileName(com.mojang.authlib.GameProfile p) {
+        //? if >=1.21.9 {
+        /*return p.name();
+        *///?} else {
+        return p.getName();
+        //?}
+    }
+
+    /** The width of the screen in GUI pixels. */
+    static int guiWidth(Minecraft mc) {
+        return mc.getWindow().getGuiScaledWidth();
     }
 }

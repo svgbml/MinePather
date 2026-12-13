@@ -47,7 +47,7 @@ public final class MinePatherClient implements ClientModInitializer {
     public static final String PREFIX = "#";
     /** Chunks the K key saves around you; set with the slider in the settings screen. */
     static int exportRadius = 4;
-    static KeyMapping menuKey, stopKey, exportKey, pathKey, barrierKey, checkpointKey, removeCheckpointKey;
+    static KeyMapping menuKey, stopKey, exportKey, pathKey, barrierKey, checkpointKey, removeCheckpointKey, findNextKey;
 
     /** A switch for one kind of door or jump the route may use (#toggle, the Toggles screen, the config file). */
     record Toggle(String name, String label, String what, java.util.function.Predicate<PlanSettings> get,
@@ -72,6 +72,8 @@ public final class MinePatherClient implements ClientModInitializer {
             "checkpoint add <x> <y> <z> | here: path passes these in order first",
             "checkpoint list | clear | remove <number>",
             "waypoints: list the waypoints of Xaero's Minimap and JourneyMap for this world",
+            "path player <name>: show the path to where another player stands; Tab completes the name",
+            "path highest [radius]: show the path to the highest spot within radius blocks (64)",
             "path waypoint <name> | checkpoint waypoint <name>: use one as goal or checkpoint",
             "stop: stop a path search and hide the path",
             "ignorefall <true or false>: treat falls as harmless",
@@ -79,6 +81,13 @@ public final class MinePatherClient implements ClientModInitializer {
             "minhealth [1-20]: never take a drop that leaves less health than this, in half-hearts (default 12)",
             "coach [true or false]: on a path #path draws, show the keys to press and a ghost that runs it ahead of you",
             "barriers [true or false]: draw a red box on the barriers within 64 blocks of you",
+            "find <block> [more blocks]: an easter egg hunt: show every one of the block in the loaded chunks, with a beam over it, and count the ones you found (touch or click one)",
+            "find this: hunt the block you look at; a player head only with the same skin",
+            "find biome <id>: show where a biome is in the loaded chunks (like cherry_grove)",
+            "find entity <types>: make the entities of a kind glow through walls (like cow or armor_stand); N goes to the nearest",
+            "find cluster <size> <block>: show places where at least <size> of the block sit together",
+            "find area <x1> <y1> <z1> <x2> <y2> <z2> | here <radius> | off: keep the hunt inside a box",
+            "find next (key N): show the path to the nearest one still to find; find list | reset (forget what was found here) | off",
             "difficulty [0-10]: how hard the jumps may be. 10 takes the fastest route however hard, lower takes a longer route with easier jumps (default 8)",
             "toggle [name] [true or false]: switch what the route may use: "
                     + String.join(", ", TOGGLES.stream().map(Toggle::name).toList()) + " (all on by default); no name lists them",
@@ -111,6 +120,16 @@ public final class MinePatherClient implements ClientModInitializer {
         // no typing: look at a block and press a key
         pathKey = Compat.key("key.minepather.path_look", org.lwjgl.glfw.GLFW.GLFW_KEY_H);
         barrierKey = Compat.key("key.minepather.barriers", org.lwjgl.glfw.GLFW.GLFW_KEY_B);
+        findNextKey = Compat.key("key.minepather.find_next", org.lwjgl.glfw.GLFW.GLFW_KEY_N);
+        // a click on a block the hunt shows finds it
+        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
+            if (world.isClientSide()) Finder.clicked(hit.getBlockPos());
+            return net.minecraft.world.InteractionResult.PASS;
+        });
+        net.fabricmc.fabric.api.event.player.AttackBlockCallback.EVENT.register((player, world, hand, pos, side) -> {
+            if (world.isClientSide()) Finder.clicked(pos);
+            return net.minecraft.world.InteractionResult.PASS;
+        });
         checkpointKey = Compat.key("key.minepather.checkpoint_look", org.lwjgl.glfw.GLFW.GLFW_KEY_C);
         removeCheckpointKey = Compat.key("key.minepather.checkpoint_remove", org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE);
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
@@ -132,13 +151,18 @@ public final class MinePatherClient implements ClientModInitializer {
                 if (mc.player != null)
                     mc.player.displayClientMessage(Compat.text("Barriers " + (Barriers.on ? "shown" : "hidden")), true);
             }
+            while (findNextKey.consumeClick()) {
+                if (mc.player != null && mc.screen == null) findNext(mc, Messages.Source.KEY);
+            }
             Barriers.tick(mc);
+            Finder.tick(mc);
             Coach.tick(mc);
             Config.tick(mc);
         });
         HudRenderCallback.EVENT.register((g, tickDelta) -> {
             Screens.hud(new Gfx(g));
             Coach.hud(new Gfx(g), Minecraft.getInstance());
+            Finder.hud(new Gfx(g), Minecraft.getInstance());
         });
         //? if >=1.21.9 {
         /*net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents.END_MAIN.register(ctx -> PathRender.render(ctx.matrices()));
@@ -185,6 +209,10 @@ public final class MinePatherClient implements ClientModInitializer {
                         .then(literal("show").executes(c -> showRoute(c.getSource(), true)))
                         .then(literal("waypoint").then(argument("name", StringArgumentType.greedyString())
                                 .suggests(MinePatherClient::waypointNames).executes(c -> toWaypoint(c, true))))
+                        .then(literal("player").then(argument("name", StringArgumentType.word())
+                                .suggests(MinePatherClient::playerNames).executes(c -> toPlayer(c, true))))
+                        .then(literal("highest").executes(c -> toHighest(c, HIGHEST_RADIUS, true))
+                                .then(argument("radius", IntegerArgumentType.integer(1, 256)).executes(c -> toHighest(c, i(c, "radius"), true))))
                         .then(argument("x", IntegerArgumentType.integer())
                                 .then(argument("y_or_z", IntegerArgumentType.integer())
                                         .executes(c -> gotoTop(c, i(c, "x"), i(c, "y_or_z"), true))
@@ -267,6 +295,7 @@ public final class MinePatherClient implements ClientModInitializer {
                     return 1;
                 })))
                 .then(literal("hitboxes").executes(MinePatherClient::hitboxes))
+                .then(findCommand())
                 .then(literal("forget").executes(c -> forget(c, false))
                         .then(literal("here").executes(c -> forget(c, true))))
                 .then(literal("export")
@@ -313,6 +342,7 @@ public final class MinePatherClient implements ClientModInitializer {
         source.sendFeedback(Compat.text("[MinePather] show barriers: " + on));
         return 1;
     }
+
 
     private static int toggle(FabricClientCommandSource source, Toggle t, boolean on) {
         t.set().accept(DRIVER.settings, on);
@@ -368,6 +398,116 @@ public final class MinePatherClient implements ClientModInitializer {
     private static int toWaypoint(CommandContext<FabricClientCommandSource> c, boolean preview) {
         Goal g = waypointGoal(c);
         if (g == null) return 0;
+        DRIVER.preview(g, Messages.Source.COMMAND);
+        return 1;
+    }
+
+    // ---- #goto player / #path player: to where another player stands
+
+    /** The other players' names: the server's tab list and the players the client sees, for Tab to complete. */
+    private static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> playerNames(
+            CommandContext<FabricClientCommandSource> c, com.mojang.brigadier.suggestion.SuggestionsBuilder b) {
+        Minecraft mc = Minecraft.getInstance();
+        java.util.Set<String> names = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        if (mc.getConnection() != null)
+            for (var info : mc.getConnection().getOnlinePlayers()) names.add(Compat.profileName(info.getProfile()));
+        if (mc.level != null) for (var p : mc.level.players()) names.add(p.getName().getString());
+        if (mc.player != null) names.remove(mc.player.getName().getString());
+        names.add(NEAREST);
+        return net.minecraft.commands.SharedSuggestionProvider.suggest(names, b);
+    }
+
+    /**
+     * #goto player (or, with preview, #path player): to the floor under where the named player stands now. The
+     * client only knows where players are that the server sends it: within its view distance.
+     */
+    private static int toPlayer(CommandContext<FabricClientCommandSource> c, boolean preview) {
+        Minecraft mc = Minecraft.getInstance();
+        String name = StringArgumentType.getString(c, "name");
+        if (mc.player.getName().getString().equalsIgnoreCase(name)) {
+            c.getSource().sendError(Compat.text("[MinePather] that's you"));
+            return 0;
+        }
+        net.minecraft.world.entity.player.Player target = null;
+        for (var p : mc.level.players())
+            if (p != mc.player && p.getName().getString().equalsIgnoreCase(name)) target = p;
+        if (target == null && name.equalsIgnoreCase(NEAREST))
+            for (var p : mc.level.players())
+                if (p != mc.player && (target == null || p.distanceToSqr(mc.player) < target.distanceToSqr(mc.player))) target = p;
+        if (target == null && name.equalsIgnoreCase(NEAREST)) {
+            c.getSource().sendError(Compat.text("[MinePather] no other player near enough for the server to send"));
+            return 0;
+        }
+        if (target == null) {
+            boolean online = mc.getConnection() != null && mc.getConnection().getOnlinePlayers().stream()
+                    .anyMatch(i -> Compat.profileName(i.getProfile()).equalsIgnoreCase(name));
+            c.getSource().sendError(Compat.text("[MinePather] " + (online
+                    ? name + " is online but further than the server sends players (or in another dimension); come closer, or ask for their coordinates"
+                    : "no player called " + name + " here (Tab lists the players)")));
+            return 0;
+        }
+        Goal g = standAt(mc.level, target);
+        c.getSource().sendFeedback(Compat.text("[MinePather] " + target.getName().getString() + " stands at " + g
+                + " (where they are now; if they walk off, run it again)"));
+        DRIVER.preview(g, Messages.Source.COMMAND);
+        return 1;
+    }
+
+    /** How far #goto highest looks without a radius, in blocks. */
+    static final int HIGHEST_RADIUS = 64;
+
+    /** What #goto player takes for the nearest other player. */
+    static final String NEAREST = "nearest";
+
+    /** Where the feet go to stand where e is: its feet may be in the air (jumping, flying), so the floor under them. */
+    static Goal standAt(net.minecraft.world.level.Level level, net.minecraft.world.entity.Entity e) {
+        var at = new net.minecraft.core.BlockPos(Compat.blockX(e), net.minecraft.util.Mth.floor(e.getY() + 0.01), Compat.blockZ(e));
+        for (int k = 0; k < 64 && at.getY() > Compat.minY(level); k++) {
+            var under = at.below();
+            if (!level.getBlockState(under).getCollisionShape(level, under).isEmpty()) break;
+            at = under;
+        }
+        var feet = feetOn(level, at.below());
+        return room(level, feet) ? new Goal(feet.getX(), feet.getY(), feet.getZ()) : new Goal(at.getX(), at.getY(), at.getZ());
+    }
+
+    // ---- #goto highest / #path highest: the highest spot around
+
+    /**
+     * The highest spot to stand on within {@code radius} blocks (level) of the player, among loaded chunks: the top of
+     * the tallest column; of equal ones the nearest. Null when nothing is loaded.
+     */
+    static Goal highest(Minecraft mc, int radius) {
+        var lvl = mc.level;
+        int px = Compat.blockX(mc.player), pz = Compat.blockZ(mc.player);
+        int bestY = Integer.MIN_VALUE, bx = 0, bz = 0;
+        long bestD = Long.MAX_VALUE;
+        for (int x = px - radius; x <= px + radius; x++)
+            for (int z = pz - radius; z <= pz + radius; z++) {
+                long d = (long) (x - px) * (x - px) + (long) (z - pz) * (z - pz);
+                if (d > (long) radius * radius || !Compat.loaded(lvl, x >> 4, z >> 4)) continue;
+                int y = lvl.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, x, z);
+                if (y > bestY || (y == bestY && d < bestD)) {
+                    bestY = y;
+                    bestD = d;
+                    bx = x;
+                    bz = z;
+                }
+            }
+        if (bestY == Integer.MIN_VALUE) return null;
+        var feet = feetOn(lvl, new net.minecraft.core.BlockPos(bx, bestY - 1, bz));
+        return new Goal(feet.getX(), feet.getY(), feet.getZ());
+    }
+
+    private static int toHighest(CommandContext<FabricClientCommandSource> c, int radius, boolean preview) {
+        Minecraft mc = Minecraft.getInstance();
+        Goal g = highest(mc, radius);
+        if (g == null) {
+            c.getSource().sendError(Compat.text("[MinePather] no loaded chunks around you"));
+            return 0;
+        }
+        c.getSource().sendFeedback(Compat.text("[MinePather] the highest spot within " + radius + " blocks: " + g
+                + (mc.level.dimensionType().hasCeiling() ? " (with a roof over this world, that may be on the roof)" : "")));
         DRIVER.preview(g, Messages.Source.COMMAND);
         return 1;
     }
@@ -437,7 +577,7 @@ public final class MinePatherClient implements ClientModInitializer {
     /** goto x z (or path x z): stand on top of the highest block that stops movement at that column. */
     private static int gotoTop(CommandContext<FabricClientCommandSource> c, int x, int z, boolean preview) {
         var level = Minecraft.getInstance().level;
-        if (level == null || !level.hasChunk(x >> 4, z >> 4)) {
+        if (level == null || !Compat.loaded(level, x >> 4, z >> 4)) {
             c.getSource().sendError(Compat.text("[MinePather] that chunk isn't loaded, so give a height: <x> <y> <z>"));
             return 0;
         }
@@ -494,7 +634,7 @@ public final class MinePatherClient implements ClientModInitializer {
      * side instead.
      */
     static Goal lookedAt(Minecraft mc) {
-        var hit = mc.player.pick(LOOK_REACH, Compat.partialTick(mc), false);
+        var hit = Freecam.eye(mc).pick(LOOK_REACH, Compat.partialTick(mc), false); // the free camera in freecam
         if (!(hit instanceof net.minecraft.world.phys.BlockHitResult b) || hit.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK)
             return null;
         var level = mc.level;
@@ -515,18 +655,166 @@ public final class MinePatherClient implements ClientModInitializer {
     }
 
     /** The block the feet are in standing on top of pos: pos itself for a block lower than a full one. */
-    private static net.minecraft.core.BlockPos feetOn(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
+    static net.minecraft.core.BlockPos feetOn(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
         var shape = level.getBlockState(pos).getCollisionShape(level, pos);
         if (shape.isEmpty()) return pos; // a flower, tall grass: the feet stand in it
         return pos.above((int) Math.floor(shape.max(net.minecraft.core.Direction.Axis.Y)));
     }
 
     /** Nothing to bump into where the feet and the head would be (the feet block may hold a slab's top half). */
-    private static boolean room(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos feet) {
+    static boolean room(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos feet) {
         net.minecraft.core.BlockPos head = feet.above();
         var low = level.getBlockState(feet).getCollisionShape(level, feet);
         return (low.isEmpty() || low.max(net.minecraft.core.Direction.Axis.Y) <= 0.5)
                 && level.getBlockState(head).getCollisionShape(level, head).isEmpty();
+    }
+
+    // ---- #find: the easter egg hunt finder (see Finder)
+
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<FabricClientCommandSource> findCommand() {
+        return literal("find")
+                .executes(c -> say(c, Finder.summary(Minecraft.getInstance())))
+                .then(literal("off").executes(MinePatherClient::findOff))
+                .then(literal("stop").executes(MinePatherClient::findOff))
+                .then(literal("list").executes(c -> say(c, Finder.list(Minecraft.getInstance(), 10))))
+                .then(literal("next").executes(c -> findNext(Minecraft.getInstance(), Messages.Source.COMMAND)))
+                .then(literal("reset").executes(c -> {
+                    Finder.forgetFound();
+                    return say(c, "forgot which blocks were found in this world; they all count as still to find");
+                }))
+                .then(literal("this").executes(MinePatherClient::findThis))
+                .then(literal("entity").then(argument("types", StringArgumentType.greedyString()).suggests(MinePatherClient::entityNames)
+                        .executes(c -> {
+                            String text = StringArgumentType.getString(c, "types");
+                            String why = Finder.startEntities(java.util.Arrays.stream(text.trim().split("[\\s,]+")).filter(n -> !n.isEmpty()).toList());
+                            if (why != null) {
+                                c.getSource().sendError(Compat.text("[MinePather] " + why));
+                                return 0;
+                            }
+                            return say(c, "looking for " + Finder.what + ": they glow through walls; "
+                                    + findNextKey.getTranslatedKeyMessage().getString() + " goes to the nearest, #find off ends it");
+                        })))
+                .then(literal("biome").then(argument("id", StringArgumentType.greedyString()).suggests(MinePatherClient::biomeNames).executes(c -> {
+                    Finder.startBiome(StringArgumentType.getString(c, "id"));
+                    return say(c, "looking for " + Finder.what + " in the loaded chunks; #find off ends it");
+                })))
+                .then(literal("cluster").then(argument("size", IntegerArgumentType.integer(2, 4096))
+                        .then(argument("blocks", StringArgumentType.greedyString()).suggests(MinePatherClient::blockNames)
+                                .executes(c -> findBlocks(c, StringArgumentType.getString(c, "blocks"), i(c, "size"))))))
+                .then(literal("area")
+                        .then(literal("off").executes(c -> {
+                            Finder.setArea(null);
+                            return say(c, "the hunt looks everywhere again");
+                        }))
+                        .then(literal("here").then(argument("radius", IntegerArgumentType.integer(1, 512)).executes(c -> {
+                            LocalPlayer p = player(c);
+                            int r = i(c, "radius"), x = Compat.blockX(p), y = Compat.blockY(p), z = Compat.blockZ(p);
+                            return findArea(c, new int[]{x - r, y - r, z - r, x + r, y + r, z + r});
+                        })))
+                        .then(argument("x1", IntegerArgumentType.integer()).then(argument("y1", IntegerArgumentType.integer())
+                                .then(argument("z1", IntegerArgumentType.integer()).then(argument("x2", IntegerArgumentType.integer())
+                                        .then(argument("y2", IntegerArgumentType.integer()).then(argument("z2", IntegerArgumentType.integer())
+                                                .executes(c -> findArea(c, new int[]{i(c, "x1"), i(c, "y1"), i(c, "z1"),
+                                                        i(c, "x2"), i(c, "y2"), i(c, "z2")})))))))))
+                .then(argument("blocks", StringArgumentType.greedyString()).suggests(MinePatherClient::blockNames)
+                        .executes(c -> findBlocks(c, StringArgumentType.getString(c, "blocks"), 0)));
+    }
+
+    private static int say(CommandContext<FabricClientCommandSource> c, String msg) {
+        c.getSource().sendFeedback(Compat.text("[MinePather] " + msg));
+        return 1;
+    }
+
+    private static int findOff(CommandContext<FabricClientCommandSource> c) {
+        boolean was = Finder.on();
+        Finder.stop();
+        return say(c, was ? "hunt ended (what you found is kept for this world)" : "no hunt running");
+    }
+
+    private static int findBlocks(CommandContext<FabricClientCommandSource> c, String text, int clusterMin) {
+        java.util.List<String> names = java.util.Arrays.stream(text.trim().split("[\\s,]+")).filter(n -> !n.isEmpty()).toList();
+        String label = names.stream().map(io.github.svgbml.minepather.core.find.Hunt::plain).collect(java.util.stream.Collectors.joining(", "));
+        String why = Finder.startBlocks(names, clusterMin, null, label);
+        if (why != null) {
+            c.getSource().sendError(Compat.text("[MinePather] " + why));
+            return 0;
+        }
+        return say(c, (clusterMin > 0 ? "looking for groups of " + clusterMin + "+ " : "looking for ") + label
+                + " in the loaded chunks" + (Finder.hunt.area() != null ? " of the area" : "") + "; "
+                + findNextKey.getTranslatedKeyMessage().getString() + " goes to the nearest, #find off ends it");
+    }
+
+    private static int findThis(CommandContext<FabricClientCommandSource> c) {
+        Minecraft mc = Minecraft.getInstance();
+        var hit = Freecam.eye(mc).pick(LOOK_REACH, Compat.partialTick(mc), false); // the free camera in freecam
+        if (!(hit instanceof net.minecraft.world.phys.BlockHitResult b) || hit.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK) {
+            c.getSource().sendError(Compat.text("[MinePather] look at the block to hunt first"));
+            return 0;
+        }
+        var pos = b.getBlockPos();
+        String id = io.github.svgbml.minepather.core.find.Hunt.plain(Compat.blockId(mc.level.getBlockState(pos).getBlock()));
+        String skin = Compat.skin(mc.level.getBlockEntity(pos));
+        // a head on a wall and on the floor are two blocks: hunt both
+        String name = id.replace("_wall_", "_");
+        String why = Finder.startBlocks(java.util.List.of(name), 0, skin, skin != null ? "this head" : name);
+        if (why != null) {
+            c.getSource().sendError(Compat.text("[MinePather] " + why));
+            return 0;
+        }
+        return say(c, "looking for " + (skin != null ? "heads with this skin" : name) + " in the loaded chunks; "
+                + findNextKey.getTranslatedKeyMessage().getString() + " goes to the nearest, #find off ends it");
+    }
+
+    private static int findArea(CommandContext<FabricClientCommandSource> c, int[] box) {
+        Finder.setArea(box);
+        int[] a = Finder.hunt.area();
+        return say(c, "the hunt keeps to " + a[0] + " " + a[1] + " " + a[2] + " to " + a[3] + " " + a[4] + " " + a[5]
+                + (Finder.on() ? "" : " (start one with #find <block>)") + "; #find area off lifts it");
+    }
+
+    /** Goes to (in this edition: shows the path to) the nearest block the hunt shows still to find. */
+    static int findNext(Minecraft mc, Messages.Source from) {
+        if (!Finder.on()) {
+            Messages.say(from, "No hunt running: #find <block> starts one", true);
+            return 0;
+        }
+        int[] at = Finder.next(mc);
+        if (at == null) {
+            Messages.say(from, Finder.summary(mc), true);
+            return 0;
+        }
+        Goal g = Finder.entityHunt() ? standAt(mc.level, Finder.nearestEntity(mc)) : Finder.goalNear(mc.level, at);
+        DRIVER.preview(g, from);
+        return 1;
+    }
+
+    /** Entity type ids for the last word typed after #find entity. */
+    private static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> entityNames(
+            CommandContext<FabricClientCommandSource> c, com.mojang.brigadier.suggestion.SuggestionsBuilder b) {
+        String typed = b.getRemaining();
+        int cut = Math.max(typed.lastIndexOf(' '), typed.lastIndexOf(',')) + 1;
+        var names = new java.util.ArrayList<String>();
+        for (var t : Compat.entityTypes()) names.add(io.github.svgbml.minepather.core.find.Hunt.plain(Compat.entityId(t)));
+        return net.minecraft.commands.SharedSuggestionProvider.suggest(names, b.createOffset(b.getStart() + cut));
+    }
+
+    /** The world's biome ids for #find biome. */
+    private static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> biomeNames(
+            CommandContext<FabricClientCommandSource> c, com.mojang.brigadier.suggestion.SuggestionsBuilder b) {
+        var lvl = Minecraft.getInstance().level;
+        if (lvl == null) return b.buildFuture();
+        return net.minecraft.commands.SharedSuggestionProvider.suggest(
+                Compat.biomeIds(lvl).stream().map(io.github.svgbml.minepather.core.find.Hunt::plain).toList(), b);
+    }
+
+    /** Block ids for the last word typed after #find (and #find cluster N). */
+    private static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> blockNames(
+            CommandContext<FabricClientCommandSource> c, com.mojang.brigadier.suggestion.SuggestionsBuilder b) {
+        String typed = b.getRemaining();
+        int cut = Math.max(typed.lastIndexOf(' '), typed.lastIndexOf(',')) + 1;
+        var names = new java.util.ArrayList<String>();
+        for (var block : Compat.blocks()) names.add(io.github.svgbml.minepather.core.find.Hunt.plain(Compat.blockId(block)));
+        return net.minecraft.commands.SharedSuggestionProvider.suggest(names, b.createOffset(b.getStart() + cut));
     }
 
     private static int i(CommandContext<FabricClientCommandSource> c, String name) {
@@ -580,7 +868,7 @@ public final class MinePatherClient implements ClientModInitializer {
         int cx = Compat.blockX(p) >> 4, cz = Compat.blockZ(p) >> 4, loaded = 0;
         for (int x = cx - r; x <= cx + r; x++)
             for (int z = cz - r; z <= cz + r; z++)
-                if (level.hasChunk(x, z)) loaded++;
+                if (Compat.loaded(level, x, z)) loaded++;
         int side = 2 * r + 1;
         c.getSource().sendFeedback(Compat.text("[MinePather] " + loaded + " of " + side * side
                 + " chunks are loaded; unloaded ones are saved as air"));

@@ -10,20 +10,20 @@ Pick the jar for your Minecraft version. Each jar is built against the newest ve
 
 | Minecraft | Download |
 |---|---|
-| 1.21.11 | [minepather-0.4.1-mc1.21.11.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.21.11.jar) |
-| 1.21.9 – 1.21.10 | [minepather-0.4.1-mc1.21.10.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.21.10.jar) |
-| 1.21.6 – 1.21.8 | [minepather-0.4.1-mc1.21.8.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.21.8.jar) |
-| 1.21.5 | [minepather-0.4.1-mc1.21.5.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.21.5.jar) |
-| 1.21.4 | [minepather-0.4.1-mc1.21.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.21.4.jar) |
-| 1.21 – 1.21.1 | [minepather-0.4.1-mc1.21.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.21.1.jar) |
-| 1.20.5 – 1.20.6 | [minepather-0.4.1-mc1.20.6.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.20.6.jar) |
-| 1.20.3 – 1.20.4 | [minepather-0.4.1-mc1.20.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.20.4.jar) |
-| 1.20 – 1.20.1 | [minepather-0.4.1-mc1.20.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.20.1.jar) |
-| 1.19.4 | [minepather-0.4.1-mc1.19.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.19.4.jar) |
-| 1.19.1 – 1.19.2 | [minepather-0.4.1-mc1.19.2.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.19.2.jar) |
-| 1.18 – 1.18.2 | [minepather-0.4.1-mc1.18.2.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.18.2.jar) |
-| 1.17 – 1.17.1 | [minepather-0.4.1-mc1.17.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.17.1.jar) |
-| 1.16.4 – 1.16.5 | [minepather-0.4.1-mc1.16.5.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.16.5.jar) |
+| 1.21.11 | [minepather-0.5.0-mc1.21.11.jar](https://github.com/svgbml/MinePather/releases/download/v0.5.0/minepather-0.5.0-mc1.21.11.jar) |
+| 1.21.9 – 1.21.10 | [minepather-0.5.0-mc1.21.10.jar](https://github.com/svgbml/MinePather/releases/download/v0.5.0/minepather-0.5.0-mc1.21.10.jar) |
+| 1.21.6 – 1.21.8 | [minepather-0.5.0-mc1.21.8.jar](https://github.com/svgbml/MinePather/releases/download/v0.5.0/minepather-0.5.0-mc1.21.8.jar) |
+| 1.21.5 | [minepather-0.5.0-mc1.21.5.jar](https://github.com/svgbml/MinePather/releases/download/v0.5.0/minepather-0.5.0-mc1.21.5.jar) |
+| 1.21.4 | [minepather-0.5.0-mc1.21.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.5.0/minepather-0.5.0-mc1.21.4.jar) |
+| 1.21 – 1.21.1 | [minepather-0.5.0-mc1.21.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.5.0/minepather-0.5.0-mc1.21.1.jar) |
+| 1.20.5 – 1.20.6 | [minepather-0.5.0-mc1.20.6.jar](https://github.com/svgbml/MinePather/releases/download/v0.5.0/minepather-0.5.0-mc1.20.6.jar) |
+| 1.20.3 – 1.20.4 | [minepather-0.5.0-mc1.20.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.5.0/minepather-0.5.0-mc1.20.4.jar) |
+| 1.20 – 1.20.1 | [minepather-0.5.0-mc1.20.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.5.0/minepather-0.5.0-mc1.20.1.jar) |
+| 1.19.4 | [minepather-0.5.0-mc1.19.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.5.0/minepather-0.5.0-mc1.19.4.jar) |
+| 1.19.1 – 1.19.2 | [minepather-0.5.0-mc1.19.2.jar](https://github.com/svgbml/MinePather/releases/download/v0.5.0/minepather-0.5.0-mc1.19.2.jar) |
+| 1.18 – 1.18.2 | [minepather-0.5.0-mc1.18.2.jar](https://github.com/svgbml/MinePather/releases/download/v0.5.0/minepather-0.5.0-mc1.18.2.jar) |
+| 1.17 – 1.17.1 | [minepather-0.5.0-mc1.17.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.5.0/minepather-0.5.0-mc1.17.1.jar) |
+| 1.16.4 – 1.16.5 | [minepather-0.5.0-mc1.16.5.jar](https://github.com/svgbml/MinePather/releases/download/v0.5.0/minepather-0.5.0-mc1.16.5.jar) |
 
 1. Install [Fabric Loader](https://fabricmc.net/use/installer/) for your Minecraft version with the official launcher (or make a Fabric instance in Prism, Modrinth App or CurseForge).
 2. Download [Fabric API](https://modrinth.com/mod/fabric-api) for the same version and put it in the `mods` folder (`%APPDATA%\.minecraft\mods` for the official launcher).
@@ -44,13 +44,15 @@ Press **M** to open the MinePather menu. Its buttons do what the commands below 
 
 The settings and your checkpoints are kept in `.minecraft/config/minepather.json`, so they're still there after a restart. Checkpoints belong to a world: each singleplayer save and each server address has its own, and joining it brings them back.
 
-A line shows the route that was found, the goal glows green and the checkpoints still to come glow yellow, as in Baritone. The line is blue where you walk, and each jump is yellow to red by how hard it is (how far it carries for its time in the air, against the longest jump that can); Colour by difficulty in Settings turns that off. The line is hidden by blocks in front of it.
+A line shows the route that was found, the goal glows green and the checkpoints still to come glow yellow, as in Baritone. The line is blue where you walk, and each jump is yellow to red by how hard it is: yellow for any jump over a small gap (or none), red for one at the limit, such as a 4-block gap on flat ground or 3 blocks up onto one block higher. It goes by the gap the jump crosses with nothing under your feet, against the longest a jump with its time in the air can cross. Swimming, climbing and stepping off a ledge stay blue; Colour by difficulty in Settings turns that off. The line is hidden by blocks in front of it.
 
 With the coach on (`#coach`, or in Settings; on by default), a path drawn with `#path` also shows, over the hotbar, the keys the plan presses where you stand (W, A, S, D, sprint, jump, sneak), which way to turn and when the next jump comes, and a see-through ghost player runs the path half a second ahead of you. It only shows: it never presses a key.
 
 Press **B** to show barriers: barriers within 64 blocks of you (48 up and down) get a faint red box on their hitbox, without holding anything, so a map's invisible walls and ceilings show up. A barrier stays shown until you come back in range and it's gone, or you're more than 96 blocks away, so a wall you run along stays put. Press B again (or `#barriers false`) to hide them. The idea comes from the Visible Barriers mod, which doesn't exist for every version.
 
 Look at a block and press **H** to show the path to it; **C** adds the block as a checkpoint and **Backspace** removes the last checkpoint. A run started with a key reports on screen only: its messages stay in the top-left block for a few seconds (3 for key feedback, 5 for results, 8 for failures), until you start a new one or stop. A run started with a command also reports in chat.
+
+With the [Freecam](https://modrinth.com/mod/freecam) mod installed, these keys use the spot the free camera looks at, so you can fly over a map, pick a roof far away and press H to see the path to it, without leaving freecam.
 
 Press **K** to save the loaded chunks around you (`#export chunks`, radius 4 unless you change it in the menu's settings). In singleplayer an export also keeps what the command blocks say, so the lab knows the map's buttons and plates. You can change the keys in the menu's settings or under Options > Controls > Key Binds > MinePather.
 
@@ -67,6 +69,8 @@ Version 0.1.0 didn't know `#` yet: there, a `#` message went to the server as no
 | `#checkpoint list` / `clear` / `remove <number>` | Show, clear or remove checkpoints. |
 | `#waypoints` | List the waypoints Xaero's Minimap and JourneyMap saved for this world and dimension. MinePather only reads their files. |
 | `#path waypoint <name>` / `#checkpoint waypoint <name>` | Draw the path to a waypoint, or add it as a checkpoint. A waypoint without a height goes on the highest block there. |
+| `#path player <name>` | Draw the path to where another player stands now. |
+| `#path highest [radius]` | Draw the path to the highest spot within that many blocks. |
 | `#stop` | Stop a path search and hide the path. |
 | `#ignorefall <true\|false>` | Treat falls as harmless, for maps with fall damage turned off. |
 | `#falldamage [0-20]` | How much fall damage one drop may cost, in half-hearts (default 0: none), so a survival route can take a shorter way down. Also a slider in Settings. |
@@ -88,6 +92,21 @@ Version 0.1.0 didn't know `#` yet: there, a `#` message went to the server as no
 The planner first sketches a rough route over the blocks it can stand on (the guide map), then searches real key presses along it. The sketch is hopeful about jumps, so on a decorated map it can point at a leap nobody makes. When a search gets nowhere (out of time twice, or out of moves), the mod says `can't make the step ...`, bans that step (and the same jump one block over) for the rest of the route, and sketches the next best way. When nothing connects any more, it looks further around: 48 blocks past player and goal at first, growing by 16 up to 96, and never more than 128 blocks from you, sideways or up and down (a goal further away is approached in parts; a goal within that reach keeps at least 24 blocks of room past it, so a tower climbed from its far side still fits). If even the largest area has no other way, the bans cut the only one, often a step whose search just ran out of time: the bans are lifted and that step gets four more searches. So a route can take a while to find on a new map, but it finds routes that wind far away before they come back. A search that only got as far as the bottom of a drop it can't climb back up (a pit or shaft whose one way out it couldn't find in time) doesn't drop you in: the plan stops before the drop, and that way out is banned so the next plan goes round. The sketch is kept as long as the blocks, the goal and the area stay the same, so only the first plan of a leg waits for it; the places to stand it found are kept too while the blocks and the area stay, so a new goal, a ban or a new effect there only redoes the sketch's distances (about a fifth less time). It knows that slime throws you back up about as high as you fell onto it (from any floor a jump could fall from onto it) and that a high bounce stays long enough in the air to carry you across a gap, that water and slime take a fall of any height, that a waterlogged ladder climbs like a dry one, and that you swim at about 0.19 blocks per tick.
 
 Maps often wire buttons and pressure plates to command blocks. In singleplayer the mod reads what those command blocks say, and knows the ones that teleport you (`tp`) or change your speed, slowness, jump boost, blindness, slow falling or levitation (`effect give`, `effect clear`, and the pre-1.13 `effect @p <id> <seconds> <amplifier>` that older maps still have). It plans as if pressing such a button or stepping on such a plate were one more move: a route can lead up to a teleport button and press it (a right click on it) when the other side is where it needs to be, which means nearer the goal than the button (a map's back-to-the-lobby button is never pressed), and picks up jump boost or speed when that's what gets it up or across. Each plan ends at the trigger, and the next one is made from where it puts you, with the effects it gave; with jump boost or speed, the route sketch reckons with higher and longer jumps, with slow falling with longer glides, and with levitation with how high it lifts you before it runs out. A selector that picks players by where they are (`@p[distance=..3]`, `@a[x=..,y=..,z=..,dx=..,dy=..,dz=..]`, also in `execute as` or `execute if entity`) is followed the way the game works it out from the command block: a button whose command only picks you near its command block is pressed from there. A repeating command block that runs by itself (always active, or powered) with such a selector is an area: walking into it teleports you or gives the effect, and the planner uses that the same way. Commands with any other condition (`execute if block`, `unless`, scores, tags, game modes) or relative coordinates are left out, since they can't be judged ahead, and so are doors and bridges a button opens through redstone. On a multiplayer server the client isn't told what command blocks say, so there it doesn't know about them.
+
+### Finding blocks: an easter egg hunt
+
+`#find <block>` looks through every loaded chunk for a block, as for the eggs of an easter egg hunt: `#find player_head` finds the heads (on the floor and on walls), and more ids can follow (`#find diamond_ore deepslate_diamond_ore`). Each one gets a gold box and a beam that rises 64 blocks from it, so one hidden in a hedge or under the floor still shows over the hills. The top right counts them (`Find player_head: 3 / 12`) and says where the nearest one still to find is. A block counts as found once you touch it or click it, or when it vanishes while you stand next to it (a map that takes an egg away when you collect it). Found blocks get a green outline and stay found for that world, also after a restart; `#find reset` forgets them.
+
+- `#find this`: hunt the block you look at. For a player head, only heads with the same skin count, so a map's egg heads are told apart from its decoration heads.
+- `#find biome cherry_grove`: show where a biome is in the loaded chunks (a blue beam in each chunk that has it), caves included.
+- `#find cluster 8 diamond_ore`: show places where at least 8 of a block sit together (at most 2 blocks apart), in orange boxes, biggest first.
+- `#find entity cow`: make every cow glow through walls (any entity id, like `armor_stand` or `villager`), as far as the server sends them.
+- `#find area x1 y1 z1 x2 y2 z2` keeps the hunt inside a box (`#find area here 50` for a box around you, `#find area off` to lift it). Use it for a hunt on one map, or when a common block hits the 20,000 cap.
+- **N** (or `#find next`) shows the path to the nearest block still to find, or the nearest group or biome spot.`#find list` names the nearest ten and `#find off` ends the hunt.
+
+All of this is also in the menu: **M**, then **Find…**. Its boxes grey in the rest of a block, biome or entity id as you type, and the Find button takes it. The same screen goes to a player (pick one from the list, or the nearest) and to the highest spot within a distance you set.
+
+The client only knows the chunks it has loaded (your render distance), so walk around for eggs further away. Servers with anti-xray hide ores you can't see, so `#find` can't find those there.
 
 ### Route memory
 

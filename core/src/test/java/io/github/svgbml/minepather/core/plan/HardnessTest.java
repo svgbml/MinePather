@@ -72,4 +72,33 @@ class HardnessTest {
         PlayerSim edge = new PlayerSim(w, 4.2, 0, 0.5, 0);
         assertEquals(0.5, Hardness.landing(w, edge, 1, 0), 1e-9);
     }
+
+    /**
+     * Rated by the gap crossed: the measured slack of docs/JUMP_DIFFICULTY.md has 1- to 3-block gaps easy on flat
+     * ground (100%), a 4-block gap at the limit (22%), 3 blocks up one hard (33 to 44%), 5 down two at the limit.
+     * A gap of g blocks leaves g - 0.6 with nothing under the feet (the body is 0.6 wide). Air ticks: 12 flat, 10 up
+     * one, 16 down two.
+     */
+    @Test
+    void aJumpIsRatedByTheGapItCrosses() {
+        assertEquals(0, Hardness.gap(0, 12), "no gap: a jump along the floor");
+        assertEquals(0, Hardness.gap(0.4, 12), "1-block gap");
+        assertEquals(0, Hardness.gap(1.4, 12), "2-block gap");
+        assertTrue(Hardness.gap(2.4, 12) < 0.3, "3-block gap");
+        assertTrue(Hardness.gap(3.4, 12) > 0.9, "4-block gap");
+        assertTrue(Hardness.gap(2.4, 10) > 0.4, "3 blocks up one");
+        assertTrue(Hardness.gap(4.4, 16) > 0.75, "5 blocks down two");
+        assertTrue(Hardness.gap(1.4, 10) < Hardness.gap(2.4, 10));
+    }
+
+    @Test
+    void theSpanIsTheLongestStretchWithNothingUnder() {
+        // floor up to x 1, a gap to x 3.6, floor again: from 0.5 to 4.2 the open stretch is 2.6
+        Hardness.Unsupported open = (x, z) -> x > 1 && x < 3.6;
+        assertEquals(2.6, Hardness.span(0.5, 0, 4.2, 0, open), 0.06);
+        assertEquals(0, Hardness.span(0.5, 0, 0.9, 0, open));
+        // two gaps: the longer counts
+        Hardness.Unsupported two = (x, z) -> (x > 1 && x < 2) || (x > 3 && x < 6);
+        assertEquals(3, Hardness.span(0, 0, 7, 0, two), 0.06);
+    }
 }

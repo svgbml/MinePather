@@ -33,6 +33,10 @@ public final class Sectioner {
     static final int PLATFORM = 4;
     /** The jumps a climb's direction is judged over. */
     static final int WINDOW = 3;
+    /** A climb with fewer jumps than this that stays near the starting height (a jump over a ditch) is ground. */
+    static final int MIN_CLIMB = 2;
+    /** A climb only turns from up to across (or back) after at least this many jumps the new way. */
+    static final int MIN_RUN = 3;
     /** A single step up with at least this much walking on both sides stays part of the walk. */
     static final int STEP_ROOM = 2;
 
@@ -107,6 +111,22 @@ public final class Sectioner {
             for (; i < j; i++) label[i] = l;
         }
 
+        // a climb of a jump or so that never leaves the starting height is a jump over a ditch: ground
+        for (int a = 0; a < n; ) {
+            if (label[a] != CLIMB) {
+                a++;
+                continue;
+            }
+            int b = a, jumps = 0;
+            boolean low = true;
+            for (; b < n && label[b] == CLIMB; b++) {
+                if (ev[b] == EVENT) jumps++;
+                low &= near(p.get(b), base);
+            }
+            if (jumps < MIN_CLIMB && low) for (int i = a; i < b; i++) label[i] = GROUND;
+            a = b;
+        }
+
         // each climb split where its jumps switch between mostly up and mostly across
         boolean[] up = new boolean[n];
         for (int a = 0; a < n; ) {
@@ -157,9 +177,24 @@ public final class Sectioner {
             Pos from = p.get(jumps.get(Math.max(0, k - WINDOW + 1)) - 1), to = p.get(e);
             dir[k] = to.y() - from.y() >= Math.hypot(to.x() - from.x(), to.z() - from.z());
         }
-        // a lone jump the other way between two of one way follows them
-        for (int k = 1; k + 1 < dir.length; k++)
-            if (dir[k - 1] == dir[k + 1] && dir[k] != dir[k - 1]) dir[k] = dir[k - 1];
+        // fewer than MIN_RUN jumps one way, with jumps the other way next to them, follow those: the shortest such
+        // run first, until every run is long enough or the climb is one run
+        while (true) {
+            int bestStart = -1, bestLen = Integer.MAX_VALUE;
+            int runs = 0;
+            for (int k = 0; k < dir.length; ) {
+                int e = k;
+                while (e < dir.length && dir[e] == dir[k]) e++;
+                runs++;
+                if (e - k < MIN_RUN && e - k < bestLen) {
+                    bestStart = k;
+                    bestLen = e - k;
+                }
+                k = e;
+            }
+            if (runs <= 1 || bestStart < 0) break;
+            for (int k = bestStart; k < bestStart + bestLen; k++) dir[k] = !dir[k];
+        }
         boolean cur = dir.length > 0 && dir[0];
         for (int i = a, k = 0; i < b; i++) {
             if (k < jumps.size() && jumps.get(k) == i) cur = dir[k++];

@@ -4,7 +4,9 @@
 	"package": "io.github.svgbml.minepather.mixin",
 	"compatibilityLevel": "JAVA_${java_release}",
 	"client": [
-		"CommandSuggestionsMixin"${extra_mixins}
+		"CommandSuggestionsMixin",
+		"GlowingMixin",
+		"EntityRenderDistanceMixin"${extra_mixins}
 	],
 	"injectors": {
 		"defaultRequire": 1

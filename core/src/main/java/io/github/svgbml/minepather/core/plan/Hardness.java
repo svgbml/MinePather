@@ -39,6 +39,49 @@ public final class Hardness {
         return k * k;
     }
 
+    // ---- how hard a jump looks on the drawn route: by the gap it crosses, not by how far it carried
+
+    /** Below this share of the longest jump for its air time, the gap a jump crosses rates 0: the easiest jump. */
+    static final double GAP_EASY = 0.5;
+    /** From this share on it rates 1: at the limit (a 4-block gap on flat ground, 3 blocks up one, 5 down two). */
+    static final double GAP_HARD = 0.8;
+
+    /**
+     * How hard a jump is, 0 (the easiest: any jump over a small gap, or none) to 1 (at the limit): the stretch it must
+     * cross with nothing under the feet, {@code span} blocks, against the longest a jump with {@code airTicks} ticks
+     * in the air carries. Unlike {@link #jump}, a sprint jump over a 1-block gap is easy however far it carried.
+     */
+    public static double gap(double span, int airTicks) {
+        double r = span / maxTravel(airTicks);
+        return Math.max(0, Math.min(1, (r - GAP_EASY) / (GAP_HARD - GAP_EASY)));
+    }
+
+    /** Whether there is nothing to stand on under the feet at x, z. */
+    public interface Unsupported {
+        boolean at(double x, double z);
+    }
+
+    /** How finely {@link #span} walks the line, in blocks. */
+    static final double SPAN_STEP = 0.05;
+
+    /**
+     * The longest stretch (blocks) of the straight line from (ax, az) to (bx, bz) where there is nothing under the
+     * feet: the gap a jump along it had to cross.
+     */
+    public static double span(double ax, double az, double bx, double bz, Unsupported open) {
+        double len = Math.hypot(bx - ax, bz - az);
+        int n = (int) Math.ceil(len / SPAN_STEP);
+        double best = 0, run = 0;
+        for (int i = 0; i <= n; i++) {
+            double t = n == 0 ? 0 : (double) i / n;
+            if (open.at(ax + (bx - ax) * t, az + (bz - az) * t)) {
+                run += n == 0 ? 0 : len / n;
+                best = Math.max(best, run);
+            } else run = 0;
+        }
+        return best;
+    }
+
     /** How far the landing spot is tried to the front, back and sides (blocks): a little off and you still land. */
     static final double SLACK = 0.4;
 

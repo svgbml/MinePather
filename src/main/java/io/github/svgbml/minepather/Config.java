@@ -29,6 +29,8 @@ final class Config {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     /** Checkpoints of every world seen, by {@link #world}; the current world's are put in when saving. */
     private static JsonObject checkpoints = new JsonObject();
+    /** Blocks found by #find hunts, by world and dimension ({@link #world} | dimension), as [x, y, z] lists. */
+    private static JsonObject found = new JsonObject();
     /** The world the driver's checkpoints belong to, or null before the first one is joined. */
     private static String world;
     /** The file as last read or written: written again only when this changes. */
@@ -54,6 +56,7 @@ final class Config {
             Coach.on = flag(o, "coach", Coach.on);
             PathRender.showRoute = flag(o, "showRoute", PathRender.showRoute);
             if (o.has("checkpoints") && o.get("checkpoints").isJsonObject()) checkpoints = o.getAsJsonObject("checkpoints");
+            if (o.has("found") && o.get("found").isJsonObject()) found = o.getAsJsonObject("found");
         } catch (Exception e) {
             // a file edited by hand into something unreadable: keep the defaults, and write a good one on the next change
         }
@@ -102,7 +105,36 @@ final class Config {
         o.addProperty("showRoute", PathRender.showRoute);
         if (world != null) checkpoints.add(world, list(d.checkpoints));
         o.add("checkpoints", checkpoints);
+        o.add("found", found);
         return o;
+    }
+
+    /** The blocks #find hunts found at {@code place} (world | dimension), as packed positions (World.key). */
+    static List<Long> found(String place) {
+        List<Long> out = new java.util.ArrayList<>();
+        JsonElement a = found.get(place);
+        if (a == null || !a.isJsonArray()) return out;
+        for (JsonElement e : a.getAsJsonArray()) {
+            JsonArray p = e.getAsJsonArray();
+            out.add(io.github.svgbml.minepather.core.world.World.key(p.get(0).getAsInt(), p.get(1).getAsInt(), p.get(2).getAsInt()));
+        }
+        return out;
+    }
+
+    static void setFound(String place, java.util.Collection<Long> keys) {
+        if (keys.isEmpty()) {
+            found.remove(place);
+            return;
+        }
+        JsonArray a = new JsonArray();
+        for (long k : keys) {
+            JsonArray p = new JsonArray();
+            p.add(io.github.svgbml.minepather.core.world.World.keyX(k));
+            p.add(io.github.svgbml.minepather.core.world.World.keyY(k));
+            p.add(io.github.svgbml.minepather.core.world.World.keyZ(k));
+            a.add(p);
+        }
+        found.add(place, a);
     }
 
     private static JsonArray list(List<Goal> goals) {

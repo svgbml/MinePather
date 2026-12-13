@@ -140,4 +140,24 @@ class SectionerTest {
         assertEquals(List.of(Kind.GROUND), kinds(s.sections(routes.get(1), DAY)));
         assertEquals(new Section.Pos(30, 0, 0), s.sections(routes.get(1), DAY).get(0).start());
     }
+
+    @Test
+    void aJumpOverADitchIsGround() {
+        // a 3-wide ditch in the floor, jumped once
+        World w = ground().fill(4, -1, -1, 6, -1, 1, "air");
+        Walk walk = new Walk().walkX(0, 3, 0, 0).to(How.JUMP, 7, 0, 0).walkX(8, 12, 0, 0);
+        assertEquals(List.of(Kind.GROUND), kinds(new Sectioner(w).sections(walk.steps, DAY)));
+    }
+
+    @Test
+    void aShortTurnInAClimbDoesNotSplitIt() {
+        // up a tree, two jumps across to a ladder, up the ladder: one climb
+        Walk w = new Walk().walkX(0, 2, 0, 0)
+                .to(How.JUMP, 3, 1, 0).to(How.JUMP, 3, 2, 1).to(How.JUMP, 3, 3, 0).to(How.JUMP, 4, 4, 0)
+                .to(How.JUMP, 7, 4, 0).to(How.JUMP, 10, 4, 0);
+        for (int y = 5; y <= 9; y++) w.to(How.CLIMB, 10, y, 0);
+        w.walkX(11, 15, 9, 0);
+        List<Section> s = new Sectioner(ground()).sections(w.steps, DAY);
+        assertEquals(List.of(Kind.GROUND, Kind.UP_CLIMB, Kind.TOP_PLATFORM), kinds(s), names(s).toString());
+    }
 }

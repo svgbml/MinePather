@@ -28,7 +28,7 @@ import java.util.Map;
  */
 final class Screens {
     // with the alpha byte: from 1.21.6 on, text drawn without it is invisible
-    static final int WHITE = 0xFFFFFFFF, GREY = 0xFFA0A0A0, YELLOW = 0xFFFFFF55, RED = 0xFFFF5555;
+    static final int WHITE = 0xFFFFFFFF, GREY = 0xFFA0A0A0, YELLOW = 0xFFFFFF55, RED = 0xFFFF5555, GREEN = 0xFF55FF55;
 
     private Screens() {
     }
@@ -160,7 +160,9 @@ final class Screens {
             int x = width / 2 - 100, y = 60;
             tip(button("Show a path…", x, y, 200, b -> minecraft.setScreen(new GoTo(this))), "Find the route to a block and draw it. Same as #path");
             tip(button("Checkpoints… (" + driver().checkpoints.size() + ")", x, y + 24, 200, b -> minecraft.setScreen(new Checkpoints(this))), "Points to pass, in order, before the goal. Same as #checkpoint");
-            tip(button("Waypoints…", x, y + 48, 200, b -> minecraft.setScreen(new WaypointList(this))), "Waypoints of Xaero's Minimap and JourneyMap for this world. Same as #waypoints");
+            tip(button("Waypoints…", x, y + 48, 98, b -> minecraft.setScreen(new WaypointList(this))), "Waypoints of Xaero's Minimap and JourneyMap for this world. Same as #waypoints");
+            tip(button("Find…", x + 102, y + 48, 98, b -> minecraft.setScreen(new Find(this))),
+                    "Look for blocks, biomes, entities, players or the highest spot around. Same as #find");
             tip(button("Save chunks around me", x, y + 72, 200, b -> MinePatherClient.run("export chunks " + MinePatherClient.exportRadius)), "Save the loaded chunks for the offline lab. Same as #export chunks");
             stop = button("Stop route", x, y + 96, 98, b -> MinePatherClient.run("stop"));
             another = tip(button("Another way", x + 102, y + 96, 98, b -> runAndClose("alternative")),
@@ -463,6 +465,110 @@ final class Screens {
         @Override
         void draw(Gfx g, int mouseX, int mouseY, float delta) {
             if (all.isEmpty()) g.centered(font, "No waypoints of Xaero's Minimap or JourneyMap here", width / 2, 60, GREY);
+        }
+    }
+
+    /** Find: blocks, the block looked at, biomes, entities, players, the highest spot, and an area to keep to. */
+    static final class Find extends Base {
+        /** Kept while the game runs, so the screen opens as it was left. */
+        private static String lastBlock = "", lastBiome = "", lastEntity = "";
+        private static int radius = 64, playerAt;
+        private List<String> players;
+
+        Find(Screen parent) {
+            super("Find", null, parent);
+        }
+
+        @Override
+        protected void init() {
+            var mc = Minecraft.getInstance();
+            int l = width / 2 - 155, r = l + 204, y = 46;
+            List<String> blockIds = new java.util.ArrayList<>(), entityIds = new java.util.ArrayList<>();
+            for (var b : Compat.blocks()) blockIds.add(io.github.svgbml.minepather.core.find.Hunt.plain(Compat.blockId(b)));
+            for (var t : Compat.entityTypes()) entityIds.add(io.github.svgbml.minepather.core.find.Hunt.plain(Compat.entityId(t)));
+            List<String> biomeIds = mc.level == null ? List.of()
+                    : Compat.biomeIds(mc.level).stream().map(io.github.svgbml.minepather.core.find.Hunt::plain).sorted().toList();
+            java.util.Collections.sort(blockIds);
+            java.util.Collections.sort(entityIds);
+
+            EditBox block = text(l, y, "Block, like player_head", lastBlock, blockIds, v -> lastBlock = v);
+            tip(button("Find blocks", r, y, 106, b -> runAndClose("find " + pick(block, blockIds))),
+                    "Light up every one in the loaded chunks and count them as you find them. Same as #find <block>");
+            tip(button("Find the block I look at (also in freecam)", l, y + 24, 310, b -> runAndClose("find this")),
+                    "Look for more of the block you look at; a head only with the same skin. Same as #find this");
+            EditBox biome = text(l, y + 48, "Biome, like cherry_grove", lastBiome, biomeIds, v -> lastBiome = v);
+            tip(button("Find biome", r, y + 48, 106, b -> runAndClose("find biome " + pick(biome, biomeIds))),
+                    "Show where the biome is in the loaded chunks. Same as #find biome");
+            EditBox entity = text(l, y + 72, "Entity, like cow or armor_stand", lastEntity, entityIds, v -> lastEntity = v);
+            tip(button("Find entities", r, y + 72, 106, b -> runAndClose("find entity " + pick(entity, entityIds))),
+                    "Make them glow through walls, as far as the server sends them. Same as #find entity");
+
+            players = new java.util.ArrayList<>();
+            players.add(MinePatherClient.NEAREST);
+            java.util.Set<String> names = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+            if (mc.getConnection() != null)
+                for (var info : mc.getConnection().getOnlinePlayers()) names.add(Compat.profileName(info.getProfile()));
+            if (mc.player != null) names.remove(mc.player.getName().getString());
+            players.addAll(names);
+            if (playerAt >= players.size()) playerAt = 0;
+            Button[] who = new Button[1];
+            who[0] = tip(button(playerLabel(), l, y + 96, 200, b -> {
+                playerAt = (playerAt + 1) % players.size();
+                who[0].setMessage(Compat.text(playerLabel()));
+            }), "Click for the next player online (" + (players.size() - 1) + " besides you)");
+            tip(button("Show", r + 55, y + 96, 51, b -> runAndClose("path player " + players.get(playerAt))), "Same as #path player");
+
+            add(new IntSlider(l, y + 120, 8, 256, () -> radius, v -> radius = v, v -> "Within " + v + " blocks of me"));
+            tip(toggle(l + 154, y + 120, 156, on -> "Hunt only in there: " + (on ? "ON" : "OFF"), Finder.hunt.area() != null,
+                    on -> MinePatherClient.run(on ? "find area here " + radius : "find area off")),
+                    "Keep the hunt to a box that far around you. Same as #find area here / off");
+            tip(button("Show path to the highest", l + 154, y + 144, 156, b -> runAndClose("path highest " + radius)),
+                    "Show the path to the highest spot within that distance. Same as #path highest");
+
+            tip(button("Go to the nearest", width / 2 - 155, height - 27, 150, b -> runAndClose("find next")),
+                    "Go to the nearest one the hunt shows. Same as N and #find next");
+            button("End hunt", width / 2 + 5, height - 27, 73, b -> MinePatherClient.run("find off"));
+            button("Done", width / 2 + 82, height - 27, 73, b -> onClose());
+        }
+
+        private String playerLabel() {
+            String p = players.get(playerAt);
+            return "Player: " + (p.equals(MinePatherClient.NEAREST) ? "the nearest" : p);
+        }
+
+        /** A text box that greys in the rest of the first id starting with what is typed. */
+        private EditBox text(int x, int y, String hint, String value, List<String> ids, java.util.function.Consumer<String> keep) {
+            EditBox b = new EditBox(font, x, y, 200, 20, Compat.text(hint));
+            b.setMaxLength(100);
+            //? if >=1.19.3
+            b.setHint(Compat.text(hint));
+            b.setValue(value);
+            b.setResponder(v -> {
+                keep.accept(v);
+                String t = v.trim().toLowerCase(Locale.ROOT);
+                String rest = null;
+                if (!t.isEmpty() && t.equals(v.toLowerCase(Locale.ROOT)))
+                    for (String id : ids)
+                        if (id.startsWith(t)) {
+                            rest = id.substring(t.length());
+                            break;
+                        }
+                b.setSuggestion(rest);
+            });
+            return add(b);
+        }
+
+        /** What was typed, or the first id it starts (the greyed-in rest). */
+        private static String pick(EditBox b, List<String> ids) {
+            String t = b.getValue().trim().toLowerCase(Locale.ROOT);
+            if (t.isEmpty() || ids.contains(t)) return t;
+            for (String id : ids) if (id.startsWith(t)) return id;
+            return t;
+        }
+
+        @Override
+        void draw(Gfx g, int mouseX, int mouseY, float delta) {
+            g.centered(font, Finder.summary(Minecraft.getInstance()), width / 2, 30, Finder.on() ? YELLOW : GREY);
         }
     }
 

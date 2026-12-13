@@ -7,5 +7,6 @@
   "key.minepather.path_look": "Show the path to the block I look at",
   "key.minepather.checkpoint_look": "Add a checkpoint on the block I look at",
   "key.minepather.checkpoint_remove": "Remove the last checkpoint",
-  "key.minepather.barriers": "Show barriers"
+  "key.minepather.barriers": "Show barriers",
+  "key.minepather.find_next": "Go to the nearest block #find shows"
 }
