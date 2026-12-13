@@ -7,6 +7,8 @@ import io.github.svgbml.minepather.core.world.World;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +16,8 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MapFileTest {
     @Test
@@ -36,5 +40,39 @@ class MapFileTest {
         assertNull(v.get(0, 1, 0));
         assertArrayEquals(new int[]{-3, -1, -3, 3, 2, 3}, back.bounds());
         assertArrayEquals(m.goal, back.goal);
+    }
+
+    /** A good little map's JSON, with one part replaced. */
+    static String map(String part, String with) {
+        String good = "{\"format\":\"minepather-map\",\"version\":1,\"mc\":\"1.20.1\",\"origin\":[0,0,0],\"size\":[2,1,2],"
+                + "\"palette\":[{\"state\":\"air\"},{\"state\":\"stone\"}],\"data\":[1,3,0,1]}";
+        assertTrue(good.contains(part), part);
+        return good.replace(part, with);
+    }
+
+    @Test
+    void readsAGoodMap(@TempDir Path dir) throws Exception {
+        Path f = Files.writeString(dir.resolve("a.json"), map("", ""));
+        assertEquals(3, MapFile.read(f).toWorld().size());
+    }
+
+    @Test
+    void refusesBrokenMapsWithAnIOException(@TempDir Path dir) throws Exception {
+        String[][] broken = {
+                {"\"data\":[1,3,0,1]}", "\"data\":[1,3,0"}, // cut off
+                {"[1,3,0,1]", "[1,3,0,2]"}, // more blocks than the size holds
+                {"[1,3,0,1]", "[1,3,0]"}, // a run without its length
+                {"[1,3,0,1]", "[1,3,2,1]"}, // a palette index past the end
+                {"[1,3,0,1]", "[1,4,0,0]"}, // an empty run
+                {"[2,1,2]", "[2,0,2]"}, // no size
+                {"\"size\":[2,1,2],", ""}, // no size at all
+                {"\"origin\":[0,0,0],", "\"origin\":[0,0],"},
+                {"\"stone\"", "\"stone[foo]\""}, // a block spec that doesn't parse
+                {"\"size\":[2,1,2]", "\"size\":\"big\""}, // the wrong type
+        };
+        for (String[] b : broken) {
+            Path f = Files.writeString(dir.resolve("b.json"), map(b[0], b[1]));
+            assertThrows(IOException.class, () -> MapFile.read(f), b[1]);
+        }
     }
 }

@@ -171,6 +171,65 @@ def test_water_sinks_slowly_and_jump_swims_up():
     assert p.y > y
 
 
+def test_slow_falling_lands_without_damage():
+    p = Player(flat(), 0.5, 30, 0.5, slow_falling=True)
+    run(p, [Inputs()] * 2000, 2000)
+    assert p.on_ground and all(e[3] == 0 for e in p.events if e[0] == "land")
+
+
+@pytest.mark.parametrize("level", [7, 10, 256])
+def test_slowness_stops_you_but_never_turns_you_round(level):
+    p = Player(flat(), 0.5, 0, 0.5, slowness=level)
+    run(p, [FWD] * 20, 20)
+    assert p.z == 0.5
+
+
+def test_under_water_is_one_tick_behind_the_eye():
+    p = Player(flat().fill(-2, 0, -2, 2, 3, 2, "water"), 0.5, 5, 0.5)
+    eye = under = None
+    for t in range(1, 401):
+        p.tick(Inputs())
+        if eye is None and p.eye_in_water:
+            eye = t
+        if p.under_water:
+            under = t
+            break
+    assert eye is not None and under == eye + 1
+
+
+def test_lava_is_noticed_at_the_start_of_the_next_tick():
+    # checkFallDamage looks at water again mid-move, not lava: in lava means where the tick started
+    w = flat().fill(-2, 0, -2, 2, 0, 2, "lava")
+    top = w.fluid_height((0, 0, 0), "lava")
+    p = Player(w, 0.5, 1.5, 0.5)
+    before = p.y
+    for _ in range(40):
+        if p.in_lava:
+            break
+        before = p.y
+        p.tick(Inputs())
+    assert p.in_lava and before + 0.001 <= top
+
+
+def test_hanging_scaffolding_has_its_bottom_for_anyone_above_its_base():
+    from mcsim.blocks import collision
+    from mcsim.world import Ctx
+    w = World()
+    st = w.set(0, 0, 0, "scaffolding[distance=1,bottom=true]").get(0, 0, 0)
+    assert collision(w, (0, 0, 0), st, Ctx(0.05, False, 0.0))
+    assert collision(w, (0, 0, 0), st, Ctx(0.0, False, 0.0))
+    assert not collision(w, (0, 0, 0), st, Ctx(-0.5, False, 0.0))
+
+
+def test_repeater_is_a_two_pixel_step_and_only_plant_roots_are_passable():
+    from mcsim.blocks import no_collision
+    p = Player(flat().set(0, 0, 0, "repeater"), 0.5, 0.5, 0.5)
+    run(p, [Inputs()] * 10, 10)
+    assert p.on_ground and p.y == pytest.approx(2 / 16)
+    assert all(no_collision(n) for n in ("crimson_roots", "warped_roots", "hanging_roots"))
+    assert not any(no_collision(n) for n in ("mangrove_roots", "muddy_mangrove_roots"))
+
+
 # --- parkour -----------------------------------------------------------------
 
 def edge_jumper(inp):

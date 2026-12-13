@@ -49,13 +49,20 @@ public final class PlanSettings {
     public int minHealth = 12;
     /** Treat falls as harmless (maps with fall damage turned off). */
     public boolean ignoreFallDamage = false;
-    /**
-     * Open doors and fence gates by hand on the way (see {@link Doors}): the planner plans as if they were open and
-     * the driver opens them. Off for maps whose doors can't be used: then a closed door is a wall.
-     */
     /** Walls learned from failed moves (Barriers), already in the world planned in; null for none. */
     public Barriers barriers;
-    public boolean useDoors = true;
+    /**
+     * Open doors by hand on the way (see {@link Doors}): the planner plans as if they were open and the driver opens
+     * them. Off for maps whose doors can't be used: then a closed door is a wall. Likewise fence gates, and trapdoors
+     * over the top of a ladder (hatches).
+     */
+    public boolean useDoors = true, useGates = true, useTrapdoors = true;
+    /** Jumps around the end of a wall (neos). */
+    public boolean allowNeos = true;
+    /** Jumps that hit the head on a ceiling (headhitters). */
+    public boolean allowHeadHitters = true;
+    /** Jumps that need the keys changed in the air: steering round a corner or a wall (neos among them). */
+    public boolean allowAirTurns = true;
     /** Stay away from lava, fire, cactus, magma and similar blocks. */
     public boolean avoidHazards = true;
     /**
@@ -74,6 +81,12 @@ public final class PlanSettings {
         return 8.0 * (MAX_DIFFICULTY - d);
     }
 
+    /**
+     * End a plan that reaches the goal standing still in the goal block (Planner.stopTail): goals often sit on the
+     * edge of a roof, and the speed of the way there would carry the player on and off it. Off for a checkpoint,
+     * where the route runs on.
+     */
+    public boolean stopAtGoal = true;
     /** Allow sprinting. */
     public boolean allowSprint = true;
     /** Time budget for one search. */
@@ -94,6 +107,11 @@ public final class PlanSettings {
      * outside the planning box, it says which ways out of the box lead on.
      */
     public CoarseMap coarse;
+    /**
+     * The routes walked in this world before (shared, not copied), or null: their sections that lead toward the goal
+     * make the guide map cheaper along them (see GuideMap.applicable).
+     */
+    public io.github.svgbml.minepather.core.memory.RouteMemory memory;
 
     public PlanSettings copy() {
         PlanSettings s = new PlanSettings();
@@ -101,9 +119,15 @@ public final class PlanSettings {
         s.minHealth = minHealth;
         s.ignoreFallDamage = ignoreFallDamage;
         s.useDoors = useDoors;
+        s.useGates = useGates;
+        s.useTrapdoors = useTrapdoors;
+        s.allowNeos = allowNeos;
+        s.allowHeadHitters = allowHeadHitters;
+        s.allowAirTurns = allowAirTurns;
         s.barriers = barriers;
         s.avoidHazards = avoidHazards;
         s.allowSprint = allowSprint;
+        s.stopAtGoal = stopAtGoal;
         s.difficulty = difficulty;
         s.timeBudgetMs = timeBudgetMs;
         s.cpuTimeBudget = cpuTimeBudget;
@@ -111,6 +135,7 @@ public final class PlanSettings {
         s.deadEnds = deadEnds;
         s.guides = guides;
         s.coarse = coarse;
+        s.memory = memory;
         return s;
     }
 

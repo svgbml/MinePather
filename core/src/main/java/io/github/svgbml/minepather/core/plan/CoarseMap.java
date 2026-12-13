@@ -89,6 +89,8 @@ public final class CoarseMap {
     private int lowCell = -1;
     private final int height, words;
     private final double maxDrop;
+    /** The jump and run numbers of the player it was made for (jump boost, speed), as the guide map uses them. */
+    final JumpProfile pf;
     private final int[] limits;
     /** Nodes the searches took out of the queue to go on from: each at most once per search. */
     int expansions;
@@ -129,6 +131,7 @@ public final class CoarseMap {
         this.height = yHi - yLo + 1;
         this.maxDrop = maxDrop;
         this.goal = goal;
+        this.pf = from == null ? JumpProfile.PLAIN : JumpProfile.of(from);
         words = (height + 63) >> 6;
         solid = new long[sx * sz * words];
         low = new long[sx * sz * words];
@@ -225,7 +228,9 @@ public final class CoarseMap {
         col = new int[n];
         for (int c = 0; c < sx * sz; c++) for (int i = first[c]; i < first[c + 1]; i++) col[i] = c;
         int gi = search(goal, false);
-        if (from != null && dist(from) == Double.POSITIVE_INFINITY) {
+        // only when the player stands on a node of this map: on none (high in the air, a crawl space) nothing says
+        // they are cut off
+        if (from != null && under(from) >= 0 && dist(from) == Double.POSITIVE_INFINITY) {
             // cut off from the goal's side (or, with the goal inside, from the goal itself): the way may lead out of
             // this area first, on any side, so every edge counts too
             Arrays.fill(dist, Float.POSITIVE_INFINITY);
@@ -258,11 +263,10 @@ public final class CoarseMap {
         r.water = "water".equals(w.fluid(st));
         List<Box> boxes = Blocks.collision(w, 0, 0, 0, st, null);
         if (boxes.isEmpty()) return r;
-        double t = 0, area = 0;
+        double t = 0;
         boolean middle = false;
         for (Box b : boxes) {
             t = Math.max(t, b.y1());
-            area = Math.max(area, (b.x1() - b.x0()) * (b.z1() - b.z0()));
             if (b.x0() < 0.75 && b.x1() > 0.25 && b.z0() < 0.75 && b.z1() > 0.25) middle = true;
         }
         r.edge = !middle && !r.climb;
@@ -273,9 +277,10 @@ public final class CoarseMap {
                 if (b.x1() <= 0.25) r.sides |= W;
                 if (b.x0() >= 0.75) r.sides |= E;
             }
-        // anything with a top you can stand on; a thin pole (a pane, bars, an end rod) too, as the guide allows
+        // anything with a top you can stand on; a thin pole (a pane, bars, an end rod) too, as the guide allows. Not
+        // a ladder's or vine's thin top: you climb those (the guide has no floor there either)
         r.top = (float) t;
-        r.floor = area > 0;
+        r.floor = !r.climb;
         return r;
     }
 
@@ -436,6 +441,7 @@ public final class CoarseMap {
         boolean[] reachSet = new boolean[REACH_SLOTS];
         // per (window, line direction): the stamp tells which node the cached runs belong to
         int[] stamp = new int[height * 4 * 2 * 9], run1 = new int[stamp.length], run2 = new int[stamp.length];
+        double rise = pf.peak + 0.0077;
         if (column(g.x(), g.z()) >= 0) gi = node(g.x(), g.y(), g.z());
         if (gi >= 0) {
             dist[gi] = 0;
@@ -517,7 +523,7 @@ public final class CoarseMap {
                 int a0 = first[ac], a1 = first[ac + 1];
                 if (a0 == a1) continue;
                 double hd = HD[d];
-                double fastest = hd / Math.max(GuideMap.MAX_SPEED, GuideMap.SWIM_SPEED);
+                double fastest = hd / Math.max(pf.maxSpeed, GuideMap.SWIM_SPEED);
                 boolean step = adx <= 1 && adz <= 1;
                 for (int a = a0; a < a1; a++) {
                     // already as near as this edge could make it (it costs at least the distance at top speed): skip
@@ -525,14 +531,15 @@ public final class CoarseMap {
                     float ah = feet[a];
                     double up = bh - ah;
                     byte ak = kind[a];
-                    if (up > (ak == CLIMB ? 2.3 : 1.26)) continue;
+                    // as high as a jump gets (1.26 plain; more with jump boost), a block more off a ladder
+                    if (up > rise + (ak == CLIMB ? 1.04 : 0)) continue;
                     if (-up > drop) continue;
                     float hi = Math.max(ah, bh);
                     int lo = Mth.floor(hi + 0.6) - yLo, top = Mth.floor(hi + 1.79) - yLo;
                     boolean lowOk = hi + 0.6 - Mth.floor(hi + 0.6) >= 0.5;
                     lowCell = lowOk ? Math.max(lo, 0) : -1;
                     if (!step) {
-                        if (ak == CLIMB && up > 1.26) continue;
+                        if (ak == CLIMB && up > rise) continue;
                         // a jump: within reach for the height, and nothing in the way at body height
                         // plainReach walks a table, and only a few dozen heights differences occur: remember them
                         long bits = Double.doubleToLongBits(up);
@@ -540,7 +547,8 @@ public final class CoarseMap {
                         if (reachKey[h] != bits || !reachSet[h]) {
                             reachKey[h] = bits;
                             reachSet[h] = true;
-                            reachVal[h] = up < 0 && -up > 1.3 ? Math.max(GuideMap.plainReach(up), 4.3) : GuideMap.plainReach(up);
+                            double r = pf.plain ? GuideMap.plainReach(up) : pf.reach(up);
+                            reachVal[h] = up < 0 && -up > 1.3 ? Math.max(r, 4.3) : r;
                         }
                         if (SPAN[d] > reachVal[h] + GuideMap.DIAGONAL) continue;
                         // the clear stretch from b along the line depends only on the heights, so it is kept per window
@@ -567,8 +575,16 @@ public final class CoarseMap {
                         }
                     } else if (!clearAt(ac, lo, top) || !clearAt(bc, lo, top)
                             || (adx == 1 && adz == 1 && !corner(aix, aiz, -dx, -dz, lo, top))) continue;
+                    // down onto a lower floor the body falls through b's column, not just past a's height: open from
+                    // the head at the landing up, or a roof over b is fallen through; else the column beside b on a's
+                    // side, to slip in under the ledge (as the guide's fallOpen)
+                    if (-up > 0.3 && !fallOpen(bc, bh + 1.8, ah + 1.5)) {
+                        int sx1 = bix + Integer.signum(dx), sz1 = biz + Integer.signum(dz);
+                        if (!(dx != 0 && fallOpen(sx1 * sz + biz, bh, ah + 1.5)) && !(dz != 0 && fallOpen(bix * sz + sz1, bh, ah + 1.5)))
+                            continue;
+                    }
                     if (panelBetween(bc, ac, Integer.signum(dx), Integer.signum(dz), lo, top)) continue;
-                    double speed = ak == WATER || bk == WATER ? GuideMap.SWIM_SPEED : GuideMap.MAX_SPEED;
+                    double speed = ak == WATER || bk == WATER ? GuideMap.SWIM_SPEED : pf.maxSpeed;
                     double c = hd / speed + Math.max(up, 0) * 2;
                     relax(open, a, bd + c, b);
                 }
@@ -587,6 +603,19 @@ public final class CoarseMap {
             next[a] = b;
             open.add(GuideMap.entry(a, dist[a]));
         }
+    }
+
+    /** Nothing solid in column c from height lo to hi but a ladder or vine, which you climb down (GuideMap.fallOpen). */
+    private boolean fallOpen(int c, double lo, double hi) {
+        for (int y = Mth.floor(lo); y <= Mth.floor(hi - 1e-6); y++)
+            if (isSolid(c, y) && !climbAt(c, y)) return false;
+        return true;
+    }
+
+    /** A ladder or vine in column c at block y. */
+    private boolean climbAt(int c, int y) {
+        for (int i = first[c]; i < first[c + 1]; i++) if (kind[i] == CLIMB && feet[i] == y) return true;
+        return false;
     }
 
     /** Only water (no solid block) in column c between feet heights lo and hi. */

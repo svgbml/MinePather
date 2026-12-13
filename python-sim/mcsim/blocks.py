@@ -73,11 +73,12 @@ NO_COLLISION = AIR | WATER_BLOCKS | CLIMBABLE - {"ladder", "scaffolding"} | {
     "potatoes", "beetroots", "nether_wart", "melon_stem", "pumpkin_stem", "attached_melon_stem",
     "attached_pumpkin_stem", "cobweb", "sweet_berry_bush", "glow_lichen", "sculk_vein",
     "hanging_roots", "spore_blossom", "nether_sprouts", "lever", "tripwire", "tripwire_hook",
-    "redstone_wire", "nether_portal", "end_portal", "end_gateway", "small_dripleaf",
+    # by name: mangrove_roots and muddy_mangrove_roots are full blocks
+    "crimson_roots", "warped_roots", "redstone_wire", "nether_portal", "end_portal", "end_gateway", "small_dripleaf",
     "big_dripleaf_stem", "mangrove_propagule", "frogspawn", "torch", "soul_torch", "redstone_torch",
-    "rail", "powered_rail", "detector_rail", "activator_rail", "repeater", "comparator"}
+    "rail", "powered_rail", "detector_rail", "activator_rail"}
 NO_COLLISION_SUFFIX = ("_sapling", "_sign", "_banner", "_button", "_pressure_plate", "_torch",
-                       "_tulip", "_mushroom", "_fungus", "_roots", "_coral", "_coral_fan")
+                       "_tulip", "_mushroom", "_fungus", "_coral", "_coral_fan")
 NO_CONNECT = {"barrier", "carved_pumpkin", "jack_o_lantern", "melon", "pumpkin"}
 
 
@@ -98,6 +99,7 @@ def is_bed(n): return n.endswith("_bed")
 STATIC = {
     "soul_sand": [P(0, 0, 0, 16, 14, 16)], "mud": [P(0, 0, 0, 16, 14, 16)],
     "farmland": [P(0, 0, 0, 16, 15, 16)], "dirt_path": [P(0, 0, 0, 16, 15, 16)],
+    "repeater": [P(0, 0, 0, 16, 2, 16)], "comparator": [P(0, 0, 0, 16, 2, 16)],
     "honey_block": [P(1, 0, 1, 15, 15, 15)],
     "chest": [P(1, 0, 1, 15, 14, 15)], "trapped_chest": [P(1, 0, 1, 15, 14, 15)],
     "ender_chest": [P(1, 0, 1, 15, 14, 15)],
@@ -310,8 +312,9 @@ def collision(world, pos, st, ctx):
     if n == "scaffolding":
         if ctx is not None and ctx.bottom > pos[1] + 1 - F1EM5 and not ctx.descending:
             return SCAFFOLD_STABLE
+        # ScaffoldingBlock: the bottom plate is there for anyone above the block's base (isAbove BELOW_BLOCK)
         if ctx is not None and p.get("distance", "0") != "0" and p.get("bottom") == "true" \
-                and ctx.bottom > pos[1] + 2 / 16 - F1EM5:
+                and ctx.bottom > pos[1] - F1EM5:
             return [P(0, 0, 0, 16, 2, 16)]
         return []
     if n == "big_dripleaf":

@@ -5,6 +5,7 @@ import io.github.svgbml.minepather.core.physics.Mth;
 import io.github.svgbml.minepather.core.world.BlockState;
 import io.github.svgbml.minepather.core.world.World;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,15 +32,19 @@ public final class Barriers {
     private final Map<Long, Integer> misses = new HashMap<>();
     /** Wall cells, by World.key, with their box. */
     private final Map<Long, BlockState> cells = new HashMap<>();
-    /** Wall columns with their feet height, for the "next to a wall" rule. */
-    private final Map<Long, Integer> columns = new HashMap<>();
+    /**
+     * Wall columns with the feet height of each wall in them, for the "next to a wall" rule: a column can hold one per
+     * floor, as the same edge on the floor above is another wall.
+     */
+    private final Map<Long, List<Integer>> columns = new HashMap<>();
+    private int walls;
 
     public boolean isEmpty() {
         return cells.isEmpty();
     }
 
     public int size() {
-        return columns.size();
+        return walls;
     }
 
     /** The wall at x, y, z, or null. */
@@ -90,15 +95,14 @@ public final class Barriers {
             }
             int y = Mth.floor(Math.min(e[1], py) + 0.01);
             long col = World.key(x, 0, z);
-            if (columns.containsKey(col)) return null; // already a wall: the plan went round it some other way
+            if (wall(x, y, z, HIGH - 1) != null) return null; // already a wall: the plan went round it some other way
             int n = misses.merge(col, 1, Integer::sum);
-            if (n < MISSES && !nextToWall(x, z)) return null;
+            if (n < MISSES && !nextToWall(x, y, z)) return null;
             add(x, y, z);
             // in line with a wall beside it (4 ways): walls like this run straight, so the next column on too
             for (int[] s : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-                Integer by = columns.get(World.key(x - s[0], 0, z - s[1]));
                 int nx = x + s[0], nz = z + s[1];
-                if (by != null && Math.abs(by - y) <= 1 && !columns.containsKey(World.key(nx, 0, nz)) && !(nx == cx && nz == cz))
+                if (wall(x - s[0], y, z - s[1], 1) != null && wall(nx, y, nz, HIGH - 1) == null && !(nx == cx && nz == cz))
                     add(nx, y, nz);
             }
             return new int[]{x, y, z};
@@ -128,15 +132,54 @@ public final class Barriers {
         return (float) Math.toDegrees(Math.atan2(-sx, sz));
     }
 
+    /** #alternative: blocks within this many columns of the old route become walls, so the next one keeps clear of it. */
+    static final int AVOID = 1;
+    /** ... except within this many blocks of where the route starts and of its goals, or there'd be no way out or in. */
+    static final int SPARE = 3;
+
+    /**
+     * A route the player can't take (it crosses an invisible border, or uses a button or door they can't): makes walls
+     * along {@code path} from index {@code from} on, {@link #AVOID} columns either side at the feet height of each
+     * point, except near the points in {@code keep}. Returns how many walls it made.
+     */
+    public int avoid(List<double[]> path, int from, List<double[]> keep) {
+        int before = walls;
+        for (int i = Math.max(from, 0); i < path.size(); i++) {
+            double[] q = path.get(i);
+            int y = Mth.floor(q[1] + 0.01), px = Mth.floor(q[0]), pz = Mth.floor(q[2]);
+            for (int x = px - AVOID; x <= px + AVOID; x++)
+                for (int z = pz - AVOID; z <= pz + AVOID; z++) {
+                    if (wall(x, y, z, HIGH - 1) != null) continue;
+                    boolean spared = false;
+                    for (double[] k : keep)
+                        if (Math.abs(x + 0.5 - k[0]) <= SPARE && Math.abs(z + 0.5 - k[2]) <= SPARE && Math.abs(y - k[1]) <= SPARE) {
+                            spared = true;
+                            break;
+                        }
+                    if (!spared) add(x, y, z);
+                }
+        }
+        return walls - before;
+    }
+
     private void add(int x, int y, int z) {
-        columns.put(World.key(x, 0, z), y);
+        columns.computeIfAbsent(World.key(x, 0, z), k -> new ArrayList<>()).add(y);
+        walls++;
         for (int k = 0; k < HIGH; k++) cells.put(World.key(x, y + k, z), WALL);
     }
 
-    private boolean nextToWall(int x, int z) {
+    /** The feet height of a wall in column x, z at most {@code within} from feet height y, or null. */
+    private Integer wall(int x, int y, int z, int within) {
+        List<Integer> feet = columns.get(World.key(x, 0, z));
+        if (feet != null) for (int f : feet) if (Math.abs(f - y) <= within) return f;
+        return null;
+    }
+
+    /** A wall beside column x, z that the body at feet height y would run into too (not one on another floor). */
+    private boolean nextToWall(int x, int y, int z) {
         for (int dx = -1; dx <= 1; dx++)
             for (int dz = -1; dz <= 1; dz++)
-                if ((dx != 0 || dz != 0) && columns.containsKey(World.key(x + dx, 0, z + dz))) return true;
+                if ((dx != 0 || dz != 0) && wall(x + dx, y, z + dz, HIGH - 1) != null) return true;
         return false;
     }
 

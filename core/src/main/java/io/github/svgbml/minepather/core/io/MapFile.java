@@ -2,6 +2,7 @@ package io.github.svgbml.minepather.core.io;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
 import io.github.svgbml.minepather.core.physics.Box;
 import io.github.svgbml.minepather.core.world.BlockState;
 import io.github.svgbml.minepather.core.world.World;
@@ -41,14 +42,21 @@ public final class MapFile {
     public static final class Command {
         public int x, y, z;
         public String command;
+        /** Runs by itself: "always active", or powered (a repeating one there picks players where they are; see Trigger). */
+        public boolean running;
 
         public Command() {}
 
         public Command(int x, int y, int z, String command) {
+            this(x, y, z, command, false);
+        }
+
+        public Command(int x, int y, int z, String command, boolean running) {
             this.x = x;
             this.y = y;
             this.z = z;
             this.command = command;
+            this.running = running;
         }
     }
 
@@ -57,11 +65,13 @@ public final class MapFile {
         if (commands == null || commands.isEmpty()) return;
         java.util.Map<Long, String> text = new java.util.HashMap<>();
         List<int[]> at = new ArrayList<>();
+        java.util.Set<Long> running = new java.util.HashSet<>();
         for (Command c : commands) {
             text.put(World.key(c.x, c.y, c.z), c.command);
             at.add(new int[]{c.x, c.y, c.z});
+            if (c.running) running.add(World.key(c.x, c.y, c.z));
         }
-        w.triggers.addAll(io.github.svgbml.minepather.core.world.Trigger.find(w, text, at));
+        w.triggers.addAll(io.github.svgbml.minepather.core.world.Trigger.find(w, text, at, running));
     }
 
     public static final class Entry {
@@ -210,8 +220,53 @@ public final class MapFile {
         try (Reader in = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             MapFile m = GSON.fromJson(in, MapFile.class);
             if (m == null || !"minepather-map".equals(m.format)) throw new IOException("not a MinePather map: " + file);
+            String bad = m.validate();
+            if (bad != null) throw new IOException("broken map " + file + ": " + bad);
             return m;
+        } catch (JsonParseException e) {
+            throw new IOException("broken map " + file + ": " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * What is wrong with a map read from a file, or null: checked once here, so a cut-off or hand-edited file fails
+     * with a message instead of somewhere in {@link #toWorld}.
+     */
+    String validate() {
+        if (mc == null) return "no mc version";
+        if (origin == null || origin.length != 3) return "origin needs x, y, z";
+        if (size == null || size.length != 3) return "size needs x, y, z";
+        long volume = 1;
+        for (int k = 0; k < 3; k++) {
+            if (size[k] <= 0) return "size must be positive";
+            if ((long) origin[k] + size[k] - 1 > Integer.MAX_VALUE) return "area runs past the int range";
+            volume *= size[k];
+        }
+        if (volume > Integer.MAX_VALUE) return "area too big";
+        if (palette == null || palette.isEmpty()) return "no palette";
+        for (Entry e : palette) {
+            if (e == null || e.state == null) return "palette entry without a state";
+            try {
+                BlockState.parse(e.state);
+            } catch (IllegalArgumentException x) {
+                return x.getMessage();
+            }
+            if (e.boxes != null)
+                for (double[] b : e.boxes) if (b == null || b.length != 6) return "box of " + e.state + " needs 6 numbers";
+        }
+        if (data == null || data.length % 2 != 0) return "data must be pairs of palette index and run length";
+        long blocks = 0;
+        for (int r = 0; r < data.length; r += 2) {
+            if (data[r] < 0 || data[r] >= palette.size()) return "palette index " + data[r] + " out of range";
+            if (data[r + 1] <= 0) return "run length " + data[r + 1] + " is not positive";
+            blocks += data[r + 1];
+        }
+        if (blocks != volume) return "data holds " + blocks + " blocks, the size " + volume;
+        if (player != null && player.length < 3) return "player needs x, y, z";
+        if (goal != null && goal.length != 3) return "goal needs x, y, z";
+        if (commands != null)
+            for (Command c : commands) if (c == null || c.command == null) return "command block without a command";
+        return null;
     }
 
     private static double[][] toArrays(List<Box> boxes) {

@@ -1,6 +1,6 @@
 package io.github.svgbml.minepather.core.plan;
 
-import java.util.HashSet;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Set;
 
 /**
@@ -34,7 +34,11 @@ public final class DeadEnds {
         }
     }
 
-    private final Set<Step> banned = new HashSet<>();
+    /**
+     * Shared with the plans (PlanSettings.deadEnds), which read it on their own thread while retry may change it here:
+     * a set that can be read while it changes, and each plan works from a copy (Planner.plan).
+     */
+    private final Set<Step> banned = ConcurrentHashMap.newKeySet();
     private int noProgress, margin = PlanSettings.AREA_MARGIN, onlyWayTries = -1;
 
     public Set<Step> banned() {
@@ -54,10 +58,15 @@ public final class DeadEnds {
      * <li>out of time the first time: again without a ban (in the game the first search after starting is slow);</li>
      * <li>out of time again, or out of moves (every move from here breaks the rules, often a hopeful drop onto a
      * tiny spot): ban the guide step it was stuck on, unless the bans were lifted before: then the step is the only
-     * way, and it gets {@link #ONLY_WAY_TRIES} more searches.</li>
+     * way, and it gets {@link #ONLY_WAY_TRIES} more searches;</li>
+     * <li>a plan that stopped short of a pit it couldn't get out of (Planner.heldBack) is played, and the pit's way
+     * out banned.</li>
      * </ul>
      */
     public boolean retry(Plan plan) {
+        // a plan held back from a pit (Planner.heldBack) is played; its way out is banned, so the next plan goes
+        // round, unless the bans were lifted before: then the pit is the only way, and the next plan goes in
+        if (plan.ticks() > 0 && plan.stuckOn() != null && onlyWayTries < 0 && banned.size() < MAX) banned.add(plan.stuckOn());
         if (plan.ticks() > 0 || plan.complete()) return false;
         String st = plan.status();
         if (st.startsWith("no route: nothing connects")) {

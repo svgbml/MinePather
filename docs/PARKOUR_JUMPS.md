@@ -107,7 +107,7 @@ This catalogue's sources don't name this jump; the numbers come from the stair's
 
 A neo is a jump around the end of a wall that blocks the straight path. You jump with the wall beside you, swing around its end in the air, and land behind it. A Z-facing neo is about as hard as a straight jump 1.2 blocks longer and one tier higher (a triple neo is like `4.2+0.25`). X-facing neos have no straight equivalent, and some (2bm triple neo) only work X-facing.
 
-Every neo takes the same inputs: sprint jump at an angle away from the wall, then strafe (A or D) toward the landing and turn the camera around the wall's end while in the air. With little run-up, use the `jump 1t` (a7) timing. The planner does neos with one turn in the air: it jumps off at an angle away from the wall and, from a chosen tick on, steers straight at the landing block. That's enough for the neo, double neo, neup and pane neo (100% in the jump course). The triple neo isn't found yet (see section 10).
+Every neo takes the same inputs: sprint jump at an angle away from the wall, then strafe (A or D) toward the landing and turn the camera around the wall's end while in the air. With little run-up, use the `jump 1t` (a7) timing. The planner does neos with one turn in the air: it jumps off at an angle away from the wall and, from a chosen tick on, steers straight at the landing block. That's enough for the neo, double neo, neup and pane neo (100% in the jump course). The triple neo needs one more trick, the edge hop (see section 10): 95% in the jump course.
 
 | Name | Looks like |
 |---|---|
@@ -284,17 +284,17 @@ The MCPK wiki has no notes for 1.18 to 1.20. Our physics was ported from the gam
 
 ## 10. What the planner can do now, and what milestone 3 needs
 
-Milestone 1's moves (`Planner.java`): run 4 ticks at a fixed yaw, sprint jump held at a fixed yaw until landing, sneak-walk 3 ticks, keep steering in the air, swim/climb with jump held, and stand still. Each move uses a single yaw, except two. The edge jump runs at one yaw and jumps on the last tick the player still stands, one tick before they would leave the edge (the latest take-off, often with the body already over the edge). The neo jump: where the guide map's route goes around the end of a wall, the planner adds jumps that take off at an angle and turn toward the landing block from a chosen tick on. The edge neo combines the two: run slanting to the side edge of the run-up, jump off its last bit, then turn in. A narrow landing right behind the wall's end (the climb neo's ladder, where your feet must end up in the ladder's own block) needs it. That's enough for straight and diagonal jumps, ups and drops, chained jumps and headhitter momentum, if the physics allows them. It also covers water, slime and ladder routes where you can walk or jump straight into them.
+Milestone 1's moves (`Planner.java`): run 4 ticks at a fixed yaw, sprint jump held at a fixed yaw until landing, sneak-walk 3 ticks, keep steering in the air, swim/climb with jump held, and stand still. Each move uses a single yaw, except two. The edge jump runs at one yaw and jumps on the last tick the player still stands, one tick before they would leave the edge (the latest take-off, often with the body already over the edge). The neo jump: where the guide map's route goes around the end of a wall, the planner adds jumps that take off at an angle and turn toward the landing block from a chosen tick on. The edge neo combines the two: run slanting to the side edge of the run-up, jump off its last bit, then turn in. A narrow landing right behind the wall's end (the climb neo's ladder, where your feet must end up in the ladder's own block) needs it. The edge hop is for the triple neo: run 0 to 3 ticks, hop at a slant onto the run-up's side edge so the landing tick carries you past it, and jump again on the next tick (a jump jam) into the neo. It brakes in the air by facing further out, just enough to land clear of the wall. That's enough for straight and diagonal jumps, ups and drops, chained jumps and headhitter momentum, if the physics allows them. It also covers water, slime and ladder routes where you can walk or jump straight into them.
 
 | Needed input | Jumps that need it | In milestone 1? |
 |---|---|---|
 | Sprint jump at a fixed yaw | Flat, +1, -1, diagonal, chained, slime, water drops | Yes |
-| Jump on a chosen tick (`0t`, `1t`, `2t`, `Nt` run) | Headhitters, 1bm 4b, ladder launch | Partly (runs come in 4-tick steps) |
-| Strafe or turn in the air | Every neo, cross neo, squeeze jump | Partly: one turn in the air toward the landing block (neo, double neo, neup, pane neo) |
+| Jump on a chosen tick (`0t`, `1t`, `2t`, `Nt` run) | Headhitters, 1bm 4b, ladder launch | Partly (runs come in 4-tick steps; the edge hop runs 0 to 3 ticks) |
+| Strafe or turn in the air | Every neo, cross neo, squeeze jump | Partly: one turn in the air toward the landing block (neo, double neo, neup, pane neo; triple neo after an edge hop) |
 | 45° strafe | Longest jumps, 45° sneak, burst 3+1 | No |
 | Release sneak then jump (burst) | Edge jumps with no run-up, upside-down stair headhitters | No |
 | Sneak at the end of a jump | Ladder jumps | No |
-| Hold jump / W only on some ticks (jump jam, a7, pessi, fmm) | Neos with little run-up, 1bm hh | No |
+| Hold jump / W only on some ticks (jump jam, a7, pessi, fmm) | Neos with little run-up, 1bm hh | Partly: a jump jam after the edge hop (triple neo) |
 | Walk backwards then jump forward | Backward momentum, triple neos | No |
 | Don't sneak on landing | Slime and bed bounces | Yes (no sneak by default) |
 

@@ -9,7 +9,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Before 1.19.3 Fabric has no event for chat the player sends, so "#path ..." is caught here and never reaches the
- * server. Only listed in minepather.mixins.json for those versions (see build.gradle).
+ * server as chat (on 1.19.1-1.19.2 a server with chat preview on may still see it while it is typed; see README).
+ * Only listed in minepather.mixins.json for those versions (see build.gradle).
  */
 @Mixin(LocalPlayer.class)
 public abstract class ChatMixin {

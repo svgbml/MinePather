@@ -1,0 +1,57 @@
+# Every push and pull request: the core tests, the jump course physics check, and the mod built for the oldest,
+# the source and the newest Minecraft version.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      # core on its own: the whole build would set up Minecraft for all 14 versions first
+      - name: Core as a build of its own
+        run: |
+          chmod +x gradlew
+          echo "rootProject.name = 'core'" > core/settings.gradle
+      - name: Core tests
+        run: ./gradlew -p core test
+      - name: Course check
+        run: ./gradlew -p core -q run --args="course check" | tee course-check.txt
+      - name: No control can be made
+        # a station built to fail ("impossible") that the straight-line check makes means the physics broke
+        run: |
+          if grep -E '^\S+ +impossible +possible' course-check.txt; then
+            echo "::error::a control station can be made"
+            exit 1
+          fi
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ['1.16.5', '1.20.1', '1.21.11']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - run: chmod +x gradlew
+      - name: Build for ${{ matrix.mc }}
+        run: ./gradlew :${{ matrix.mc }}:build

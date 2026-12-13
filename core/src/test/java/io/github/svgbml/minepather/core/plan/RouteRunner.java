@@ -115,7 +115,7 @@ final class RouteRunner {
             int k = 0;
             boolean off = false;
             for (Inputs in : plan.inputs()) {
-                if (pw != w) for (int[] d : Doors.ahead(w, plan.predicted(), k, Doors.AHEAD, replay.x, replay.y, replay.z)) Doors.open(w, d);
+                if (pw != w) for (int[] d : Doors.ahead(w, plan.predicted(), k, Doors.AHEAD, replay.x, replay.y, replay.z, s)) Doors.open(w, d);
                 if (keepOut != null) replay = step(replay, in, keepOut);
                 else replay.tick(in);
                 t++;

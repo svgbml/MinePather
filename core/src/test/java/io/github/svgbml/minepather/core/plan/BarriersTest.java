@@ -30,6 +30,22 @@ class BarriersTest {
         assertNotEquals(key, w.contentKey);
     }
 
+    /** The same edge a floor up is another wall: learned there too, from its own misses. */
+    @Test
+    void aWallOnTheFloorAboveIsLearnedToo() {
+        Barriers b = new Barriers();
+        List<double[]> plan = List.of(new double[]{4.5, 1, 0.5}, new double[]{5.2, 1, 0.5}, new double[]{6.0, 1, 0.5});
+        b.miss(plan, 0, 4.6, 1, 0.5);
+        assertArrayEquals(new int[]{5, 1, 0}, b.miss(plan, 0, 4.6, 1, 0.5));
+        assertNull(b.miss(plan, 0, 4.6, 1, 0.5), "already a wall there");
+        List<double[]> upstairs = List.of(new double[]{4.5, 10, 0.5}, new double[]{5.2, 10, 0.5}, new double[]{6.0, 10, 0.5});
+        int[] wall = b.miss(upstairs, 0, 4.6, 10, 0.5);
+        if (wall == null) wall = b.miss(upstairs, 0, 4.6, 10, 0.5);
+        assertArrayEquals(new int[]{5, 10, 0}, wall);
+        assertTrue(b.has(5, 10, 0) && b.has(5, 13, 0) && b.has(5, 1, 0));
+        assertEquals(2, b.size());
+    }
+
     /**
      * A server area the player may not enter, which the copy of the world doesn't show: a step into x 10 to 11 for
      * z -8 to 8 puts you back (the server goes by where you stand, not by your body). The goto learns the line as a wall and goes round its end.

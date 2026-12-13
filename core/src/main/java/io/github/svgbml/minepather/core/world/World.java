@@ -62,9 +62,9 @@ public class World {
     /** The map's buttons and plates that teleport you or change your effects (see Trigger). */
     public final List<Trigger> triggers = new ArrayList<>();
 
-    /** The trigger whose box holds this feet block, or null. */
+    /** The button or plate trigger whose box holds this feet block, or null (an area is no place to press from). */
     public Trigger triggerAt(int x, int y, int z) {
-        for (Trigger t : triggers) if (t.contains(x, y, z)) return t;
+        for (Trigger t : triggers) if (!t.area() && t.contains(x, y, z)) return t;
         return null;
     }
 

@@ -1,5 +1,7 @@
 package io.github.svgbml.minepather.core.plan;
 
+import io.github.svgbml.minepather.core.memory.RouteMemory;
+import io.github.svgbml.minepather.core.memory.Section;
 import io.github.svgbml.minepather.core.physics.Box;
 import io.github.svgbml.minepather.core.physics.Mth;
 import io.github.svgbml.minepather.core.physics.PlayerSim;
@@ -34,7 +36,8 @@ final class GuideMap {
     final byte[] floor;
 
     // the jump arc: height above take-off after t ticks of a jump, and the furthest horizontal travel by then
-    private static final double[] ARC = new double[400], TRAVEL = new double[400];
+    private static final double[] ARC = new double[400];
+    static final double[] TRAVEL = new double[400];
     static {
         double y = 0, vy = 0.42;
         for (int t = 1; t < ARC.length; t++) {
@@ -77,65 +80,8 @@ final class GuideMap {
     /** Highest point of a jump above take-off, in blocks. */
     static final double JUMP_PEAK = 1.2523;
 
-    /**
-     * The jump and run numbers for a player's jump boost and speed levels. Without either they're the measured
-     * ones above; with them, the jump arc is worked out from the higher take-off speed, and every distance run or
-     * jumped grows with the speed. That's on the generous side (in the air speed counts for less), which only means
-     * the planner's search, which simulates the real thing, gets to try a little more.
-     */
-    static final class Profile {
-        static final Profile PLAIN = new Profile(0, 0);
-        private static final java.util.Map<Long, Profile> MADE = new java.util.concurrent.ConcurrentHashMap<>();
-        final boolean plain;
-        final double peak, k, maxSpeed;
-        final double[] arc = new double[400];
-        /** The tick a jump comes back down to its take-off height. */
-        final int land;
-
-        static Profile of(int jumpBoost, int speed) {
-            if (jumpBoost == 0 && speed <= 0) return PLAIN;
-            return MADE.computeIfAbsent((long) jumpBoost << 32 | (speed & 0xFFFFFFFFL), k -> new Profile(jumpBoost, speed));
-        }
-
-        private Profile(int jumpBoost, int speed) {
-            plain = jumpBoost == 0 && speed <= 0;
-            k = 1 + 0.2 * Math.max(0, speed);
-            maxSpeed = MAX_SPEED * k;
-            double y = 0, vy = 0.42 + 0.1 * jumpBoost, top = 0;
-            int l = 0;
-            for (int t = 1; t < arc.length; t++) {
-                y += vy;
-                vy = (vy - 0.08) * 0.98;
-                arc[t] = y;
-                top = Math.max(top, y);
-                if (l == 0 && y < 0) l = t;
-            }
-            peak = top;
-            land = Math.max(l, 1);
-        }
-
-        /** Sprint-jump travel after t ticks (the measured table past the 12th tick, in proportion before it). */
-        double travel(int t) {
-            return k * (t >= 12 ? TRAVEL[Math.min(t, TRAVEL.length - 1)] : TRAVEL[12] * t / 12);
-        }
-
-        /** The tick a jump lands on a floor {@code up} blocks above take-off: the first tick past the top below it. */
-        int landing(double up) {
-            int t = 1;
-            while (t < arc.length - 1 && (arc[t] >= up || arc[t] > arc[t - 1])) t++;
-            return t;
-        }
-
-        double reach(double up) {
-            if (up > peak) return 0;
-            // a landing at or above take-off: scaled like the measured 5.3 blocks flat (travel 4.323 by tick 12)
-            double scale = up >= 0 ? 3.7 / TRAVEL[12] : 1;
-            return travel(landing(up)) * scale + 1.6;
-        }
-    }
-
     /** The jump and run numbers this map was made with. */
-    final Profile pf;
+    final JumpProfile pf;
 
     /**
      * Furthest you get, block middle to block middle, running off an edge at sprint speed (no jump) onto a floor
@@ -145,7 +91,7 @@ final class GuideMap {
         double y = 0, vy = 0;
         int t = 0;
         while (y < down && t < 400) {
-            vy = (vy - 0.08) * 0.98;
+            vy = (vy - (pf.key.slowFalling() ? 0.01 : 0.08)) * 0.98;
             y -= vy;
             t++;
         }
@@ -186,6 +132,14 @@ final class GuideMap {
     static final double FLAT_RISE = 0.6;
 
     final int x0, y0, z0, sx, sy, sz;
+    /** Where one can stand, and the room checks between cells: the blocks' half of the map. */
+    final StandCells cells;
+    /** Per column (x, z): the local y of every stand cell in it (StandCells.columns). */
+    private final int[][] columns;
+    private static final int TILE = StandCells.TILE;
+    private final int tx, tz;
+    /** Highest stand height per 4x4 tile of columns (StandCells.tileTop). */
+    private final float[] tileTop;
     /** The rough map of the wider area that rates the ways out of this one, or null. */
     final CoarseMap coarse;
     /** The ways out when the goal lies outside (see search), each true where it was rated. */
@@ -212,6 +166,10 @@ final class GuideMap {
     final int jumpBoost, speed;
     /** Ticks a unit of {@link Hardness} costs; 0 to judge by time alone. */
     final double hardCost;
+    /** Whether hazard cells are left out (see mark). */
+    final boolean avoidHazards;
+    /** Whether a jump may go round the end of a wall, and round a corner (see pathClear). */
+    final boolean neos, airTurns;
     private final World w;
     private final java.util.Set<DeadEnds.Step> deadEnds;
     int standCells;
@@ -240,38 +198,89 @@ final class GuideMap {
      */
     GuideMap(World w, int[] bounds, Goal goal, double maxDrop, java.util.Set<DeadEnds.Step> deadEnds, int jumpBoost, int speed,
              CoarseMap coarse, double hardCost) {
+        this(w, bounds, goal, maxDrop, deadEnds, jumpBoost, speed, coarse, hardCost, true);
+    }
+
+    /** With whether the planner keeps the body out of hazards (PlanSettings.avoidHazards): off, they are floors like any. */
+    GuideMap(World w, int[] bounds, Goal goal, double maxDrop, java.util.Set<DeadEnds.Step> deadEnds, int jumpBoost, int speed,
+             CoarseMap coarse, double hardCost, boolean avoidHazards) {
+        this(w, bounds, goal, maxDrop, deadEnds, jumpBoost, speed, coarse, hardCost, avoidHazards, null);
+    }
+
+    /**
+     * With the route memory of this world (null for none): the remembered sections that lead toward the goal make
+     * their blocks cheaper (see {@link #applicable}), so the search prefers a way that worked before. Every jump on
+     * them is still found and checked by the physics.
+     */
+    GuideMap(World w, int[] bounds, Goal goal, double maxDrop, java.util.Set<DeadEnds.Step> deadEnds, int jumpBoost, int speed,
+             CoarseMap coarse, double hardCost, boolean avoidHazards, RouteMemory memory) {
+        this(w, bounds, goal, maxDrop, deadEnds, JumpProfile.of(jumpBoost, speed), coarse, hardCost, avoidHazards, memory);
+    }
+
+    /** For a player with these effects ({@link JumpProfile#of(PlayerSim)}). */
+    GuideMap(World w, int[] bounds, Goal goal, double maxDrop, java.util.Set<DeadEnds.Step> deadEnds, JumpProfile pf,
+             CoarseMap coarse, double hardCost, boolean avoidHazards, RouteMemory memory) {
+        this(w, bounds, goal, maxDrop, deadEnds, pf, coarse, hardCost, avoidHazards, memory, true, true);
+    }
+
+    /**
+     * With whether jumps may go round the end of a wall (neos) and round a corner (turns in the air; see pathClear),
+     * as PlanSettings allows.
+     */
+    GuideMap(World w, int[] bounds, Goal goal, double maxDrop, java.util.Set<DeadEnds.Step> deadEnds, JumpProfile pf,
+             CoarseMap coarse, double hardCost, boolean avoidHazards, RouteMemory memory, boolean neos, boolean airTurns) {
+        this(new StandCells(w, bounds, avoidHazards), goal, maxDrop, deadEnds, pf, coarse, hardCost, memory, neos, airTurns);
+    }
+
+    /** On stand cells already found ({@link StandCells}, kept by GuideCache while the blocks and the area stay the same). */
+    GuideMap(StandCells found, Goal goal, double maxDrop, java.util.Set<DeadEnds.Step> deadEnds, int jumpBoost, int speed,
+             CoarseMap coarse, double hardCost) {
+        this(found, goal, maxDrop, deadEnds, JumpProfile.of(jumpBoost, speed), coarse, hardCost, null);
+    }
+
+    GuideMap(StandCells found, Goal goal, double maxDrop, java.util.Set<DeadEnds.Step> deadEnds, JumpProfile pf,
+             CoarseMap coarse, double hardCost, RouteMemory memory) {
+        this(found, goal, maxDrop, deadEnds, pf, coarse, hardCost, memory, true, true);
+    }
+
+    GuideMap(StandCells found, Goal goal, double maxDrop, java.util.Set<DeadEnds.Step> deadEnds, JumpProfile pf,
+             CoarseMap coarse, double hardCost, RouteMemory memory, boolean neos, boolean airTurns) {
+        this.neos = neos;
+        this.airTurns = airTurns;
+        StandCells c = found.forGoal(goal);
+        this.cells = c;
+        this.avoidHazards = c.avoidHazards;
+        this.memory = memory;
         this.hardCost = hardCost;
         this.coarse = coarse;
-        this.pf = Profile.of(jumpBoost, speed);
-        this.jumpBoost = jumpBoost;
-        this.speed = speed;
-        this.x0 = bounds[0];
-        this.y0 = bounds[1];
-        this.z0 = bounds[2];
-        this.sx = bounds[3] - bounds[0] + 1;
-        this.sy = bounds[4] - bounds[1] + 3; // room to stand on the top layer
-        this.sz = bounds[5] - bounds[2] + 1;
+        this.pf = pf;
+        this.jumpBoost = pf.jumpBoost();
+        this.speed = pf.speed();
+        this.x0 = c.x0;
+        this.y0 = c.y0;
+        this.z0 = c.z0;
+        this.sx = c.sx;
+        this.sy = c.sy;
+        this.sz = c.sz;
         this.maxDrop = maxDrop;
         this.deadEnds = deadEnds;
-        this.w = w;
+        this.w = c.w;
         int n = sx * sy * sz;
-        stand = new float[n];
-        kind = new byte[n];
-        floor = new byte[n];
+        stand = c.stand;
+        kind = c.kind;
+        floor = c.floor;
+        solidLo = c.solidLo;
+        solidHi = c.solidHi;
+        standCells = c.standCells;
+        columns = c.columns;
+        tileTop = c.tileTop;
+        tx = c.tx;
+        tz = c.tz;
         dist = new float[n];
         next = new int[n];
         bent = new boolean[n];
-        edgeSpot = new boolean[n];
         Arrays.fill(next, -1);
-        solidLo = new float[n];
-        solidHi = new float[n];
-        Arrays.fill(solidLo, Float.NaN);
-        Arrays.fill(solidHi, Float.NaN);
-        Arrays.fill(stand, Float.NaN);
         Arrays.fill(dist, Float.POSITIVE_INFINITY);
-        maskWords = (sy + 63) >> 6;
-        solidMask = new long[sx * sz * maskWords];
-        findStandCells(w);
         for (int i = 0; i < n; i++) if (kind[i] != NONE) bonus = Math.max(bonus, floorBonus(floor[i]));
         // negative: no drop needed, the landing may even be that much higher (reach stays the flat one up to a
         // 0.6 rise; a lily pad 4+1 diagonal was skipped as a far column that needs a drop)
@@ -279,142 +288,91 @@ final class GuideMap {
             dropFor[d2] = dropFor(Math.sqrt(d2), bonus);
             if (dropFor[d2] == 0 && reach(FLAT_RISE) + bonus + DIAGONAL >= Math.sqrt(d2)) dropFor[d2] = -FLAT_RISE;
         }
-        indexColumns();
         findBounces();
-        axisEnd = new byte[stand.length * 4];
-        @SuppressWarnings("unchecked") List<Box>[] cb = new List[stand.length];
-        columnBoxes = cb;
         search(goal);
-    }
-
-    int idx(int x, int y, int z) {
-        int ix = x - x0, iy = y - y0, iz = z - z0;
-        if (ix < 0 || iy < 0 || iz < 0 || ix >= sx || iy >= sy || iz >= sz) return -1;
-        return (ix * sy + iy) * sz + iz;
-    }
-
-    /** Ground cells marked only by markEdge: the body stands on the edge of a box in a neighbouring column. */
-    private final boolean[] edgeSpot;
-
-    private void mark(int x, int y, int z, float h, byte k) {
-        mark(x, y, z, h, k, false);
-    }
-
-    private void mark(int x, int y, int z, float h, byte k, boolean edge) {
-        int i = idx(x, y, z);
-        if (i < 0) return;
-        // ladders and water win over ground, a ladder over water (a waterlogged ladder climbs like one); between two
-        // grounds a cell's own floor wins over an edge spot on a box next to it (a fence arm reaching to a landing
-        // block's side stood 0.5 over it and made the landing look out of reach), else the higher surface wins
-        boolean grounds = k == GROUND && kind[i] == GROUND;
-        if (kind[i] == NONE || (k != GROUND && kind[i] == GROUND) || (k == CLIMB && kind[i] == WATER)
-                || (grounds && edge == edgeSpot[i] && h > stand[i]) || (grounds && !edge && edgeSpot[i])) {
-            stand[i] = h;
-            kind[i] = k;
-            edgeSpot[i] = edge && k == GROUND;
-            standCells++;
-        }
-    }
-
-    private void findStandCells(World w) {
-        // only the planning area, and top-down so the block above is known: under a full block nobody stands
-        boolean[] full = new boolean[stand.length];
-        java.util.Map<BlockState, StateFacts> facts = new java.util.IdentityHashMap<>();
-        BlockState lastState = null;
-        StateFacts lastFacts = null;
-        for (int x = x0; x < x0 + sx; x++)
-            for (int z = z0; z < z0 + sz; z++)
-                for (int y = y0 + sy - 1; y >= y0; y--) {
-                    BlockState st = w.get(x, y, z);
-                    if (st == null) continue;
-                    // most blocks are the same few states over and over: look each up once
-                    if (st != lastState) {
-                        lastState = st;
-                        lastFacts = facts.computeIfAbsent(st, k -> new StateFacts(w, k));
-                    }
-                    StateFacts sf = lastFacts;
-                    if (sf.water) mark(x, y, z, y, WATER);
-                    boolean climb = sf.climbable;
-                    if (climb) mark(x, y, z, y, CLIMB);
-                    List<Box> boxes = sf.boxes != null ? sf.boxes : Blocks.collision(w, x, y, z, st, null);
-                    int ci = idx(x, y, z);
-                    if (sf.boxes != null) {
-                        if (!boxes.isEmpty()) {
-                            solidLo[ci] = sf.lo;
-                            solidHi[ci] = sf.hi;
-                            solidMask[((x - x0) * sz + z - z0) * maskWords + (y - y0 >> 6)] |= 1L << y - y0;
-                        }
-                        full[ci] = sf.full;
-                    } else {
-                        for (Box b : boxes) {
-                            solidLo[ci] = Float.isNaN(solidLo[ci]) ? (float) b.y0() : Math.min(solidLo[ci], (float) b.y0());
-                            solidHi[ci] = Float.isNaN(solidHi[ci]) ? (float) b.y1() : Math.max(solidHi[ci], (float) b.y1());
-                            solidMask[((x - x0) * sz + z - z0) * maskWords + (y - y0 >> 6)] |= 1L << y - y0;
-                        }
-                        full[ci] = boxes.size() == 1 && boxes.get(0).equals(UNIT);
-                        sf.learn(w, st, boxes);
-                    }
-                    if (climb) continue; // the thin top of a ladder or vine is not a floor
-                    for (Box b : boxes) {
-                        double top = y + b.y1();
-                        int cell = Mth.floor(top);
-                        int above = idx(x, cell, z);
-                        if (above < 0) continue;
-                        if (cell == top && full[above]) continue; // buried
-                        // the body as close to the block's middle as it can be while still resting on this box: on a
-                        // thin box at the edge (an open trapdoor) the body has to overlap it, and then the box above counts
-                        double cx = Math.max(x + b.x0() - 0.29, Math.min(x + 0.5, x + b.x1() + 0.29));
-                        double cz = Math.max(z + b.z0() - 0.29, Math.min(z + 0.5, z + b.z1() + 0.29));
-                        Box head = new Box(cx - 0.3, top + 1e-3, cz - 0.3, cx + 0.3, top + 1.5, cz + 0.3);
-                        if (w.noCollision(head, null)) {
-                            mark(x, cell, z, (float) top, GROUND);
-                            int i = idx(x, cell, z);
-                            // the block that sets the grip is the one half a block under your feet: a slab on ice slides
-                            BlockState grip = w.get(x, Mth.floor(top - 0.5000001), z);
-                            if (kind[i] == GROUND && stand[i] == (float) top)
-                                floor[i] = floorOf(grip == null ? st : grip, w.get(x, cell, z));
-                        } else markEdge(w, x, z, b, top, cell);
+        if (memory != null && !memory.isEmpty()) {
+            applied = applicable();
+            if (!applied.isEmpty()) {
+                // search again with the sections' blocks cheaper; the plain distances still say which apply
+                plainDist = dist.clone();
+                cheap = new float[n];
+                Arrays.fill(cheap, 1);
+                for (Section sec : applied) {
+                    float f = sec.kind() == Section.Kind.UP_CLIMB ? UP_CLIMB_COST : LIGHT_COST;
+                    for (Section.Pos q : sec.at()) {
+                        int i = cellNear(q);
+                        if (i >= 0) cheap[i] = Math.min(cheap[i], f);
                     }
                 }
+                Arrays.fill(dist, Float.POSITIVE_INFINITY);
+                Arrays.fill(next, -1);
+                Arrays.fill(bent, false);
+                usable.clear();
+                exitCell = null;
+                nearEnd = null;
+                search(goal);
+            }
+            memory.noteApplied(new Section.Pos(goal.x(), goal.y(), goal.z()), applied);
+        }
     }
 
     /**
-     * What findStandCells needs of a block state, worked out once: water, climbable, and (when the state's shape can't
-     * depend on its neighbours or the position, which is so when it comes back as one of the shared lists or the
-     * state's own boxes and the world has no custom shape for it) its collision boxes with their height range.
+     * What a step between the blocks of a remembered section costs, as a share of the usual: up-climbs strongly,
+     * across-climbs and platforms lightly, ground not at all. Tuning values (docs/LAB_LOG.md).
      */
-    private static final class StateFacts {
-        final boolean water, climbable;
-        List<Box> boxes;
-        boolean full;
-        float lo = Float.NaN, hi = Float.NaN;
+    static final float UP_CLIMB_COST = 0.5f, LIGHT_COST = 0.8f;
 
-        StateFacts(World w, BlockState st) {
-            water = "water".equals(w.fluid(st));
-            climbable = w.climbable(st);
-        }
+    /** The route memory this map was made with, or null. */
+    final RouteMemory memory;
+    /** The remembered sections that made it cheaper (see {@link #applicable}); empty for none. */
+    List<Section> applied = List.of();
+    /** Per cell the share of the usual cost a step from it costs (1 for most), or null without sections. */
+    private float[] cheap;
+    /** The distances before the sections made anything cheaper, or null when none did (then dist holds them). */
+    private float[] plainDist;
 
-        void learn(World w, BlockState st, List<Box> found) {
-            if (w.custom(st.name) != null || !(found == Blocks.FULL || found == Blocks.EMPTY || found == st.boxes)) return;
-            for (Box b : found) {
-                lo = Float.isNaN(lo) ? (float) b.y0() : Math.min(lo, (float) b.y0());
-                hi = Float.isNaN(hi) ? (float) b.y1() : Math.max(hi, (float) b.y1());
+    /**
+     * The sections of the memory that apply to this map's goal: inside the area, not ground, and ending closer to
+     * the goal than they start, by this map's own distances without any discount. A section with a position that
+     * is no longer standable (a cut-down tree) is stale: it is dropped from the memory.
+     */
+    List<Section> applicable() {
+        float[] d = plainDist != null ? plainDist : dist;
+        List<Section> out = new ArrayList<>();
+        for (Section sec : memory.sections()) {
+            Section.Pos a = sec.start(), b = sec.end();
+            if (cells.idx(a.x(), a.y(), a.z()) < 0 || cells.idx(b.x(), b.y(), b.z()) < 0) continue;
+            if (stale(sec)) {
+                memory.drop(sec);
+                continue;
             }
-            full = found.size() == 1 && found.get(0).equals(UNIT);
-            boxes = found;
+            if (sec.kind() == Section.Kind.GROUND) continue;
+            if (d[cellNear(b)] < d[cellNear(a)]) out.add(sec);
         }
+        return out;
     }
 
-    /** Floor flags for standing on block st with block feet (maybe null) around the feet. */
-    private static byte floorOf(BlockState st, BlockState feet) {
-        byte f = 0;
-        String n = st.name;
-        if (n.equals("slime_block") || n.equals("hay_block") || n.equals("honey_block")) f |= SOFT;
-        if (n.equals("slime_block")) f |= BOUNCE;
-        if (feet != null && feet.name.equals("cobweb")) f |= SOFT;
-        if (n.equals("blue_ice")) f |= BLUE_ICE;
-        else if (n.equals("ice") || n.equals("packed_ice") || n.equals("frosted_ice")) f |= ICE;
-        return f;
+    /** A position of the section inside the area has no stand cell left a block around it. */
+    private boolean stale(Section sec) {
+        for (Section.Pos q : sec.at())
+            if (cells.idx(q.x(), q.y(), q.z()) >= 0 && cellNear(q) < 0) return true;
+        return false;
+    }
+
+    /**
+     * The stand cell of a remembered position (the block the feet were in): its own, else one a block around it,
+     * as standing on an edge leaves the feet over the next column. -1 when there is none.
+     */
+    private int cellNear(Section.Pos q) {
+        int i = cells.idx(q.x(), q.y(), q.z());
+        if (i >= 0 && kind[i] != NONE) return i;
+        for (int dy : new int[]{0, -1, 1})
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++) {
+                    int j = cells.idx(q.x() + dx, q.y() + dy, q.z() + dz);
+                    if (j >= 0 && kind[j] != NONE) return j;
+                }
+        return -1;
     }
 
     /** How far down a landing in cell i may be from where you jump: any height onto water, slime or a soft landing. */
@@ -491,87 +449,11 @@ final class GuideMap {
         return up;
     }
 
-    /** Per column (x, z): the local y of every stand cell in it, so the search skips the empty heights. */
-    private int[][] columns;
-
-    private void indexColumns() {
-        columns = new int[sx * sz][];
-        int[] buf = new int[sy];
-        for (int ix = 0; ix < sx; ix++)
-            for (int iz = 0; iz < sz; iz++) {
-                int n = 0;
-                for (int iy = 0; iy < sy; iy++) if (kind[(ix * sy + iy) * sz + iz] != NONE) buf[n++] = iy;
-                columns[ix * sz + iz] = Arrays.copyOf(buf, n);
-            }
-        // highest stand height per 4x4 tile of columns, so far tiles too low for a long jump are skipped whole
-        tx = (sx + TILE - 1) / TILE;
-        tz = (sz + TILE - 1) / TILE;
-        tileTop = new float[tx * tz];
-        Arrays.fill(tileTop, Float.NEGATIVE_INFINITY);
-        for (int ix = 0; ix < sx; ix++)
-            for (int iz = 0; iz < sz; iz++) {
-                int[] col = columns[ix * sz + iz];
-                if (col.length == 0) continue;
-                int t = ix / TILE * tz + iz / TILE;
-                tileTop[t] = Math.max(tileTop[t], stand[(ix * sy + col[col.length - 1]) * sz + iz]);
-            }
-    }
-
-    private static final int TILE = 4;
-    private int tx, tz;
-    private float[] tileTop;
-
-    private static final Box UNIT = new Box(0, 0, 0, 1, 1, 1);
-
-    /**
-     * No room above the middle of this surface (a window sill under a pane, a ledge under an overhang): try
-     * standing on one of its edges with the body sticking out, and mark the cell the player's centre is in then.
-     */
-    private void markEdge(World w, int x, int z, Box b, double top, int cell) {
-        double[] xs = {x + b.x0() - 0.29, x + (b.x0() + b.x1()) / 2, x + b.x1() + 0.29};
-        double[] zs = {z + b.z0() - 0.29, z + (b.z0() + b.z1()) / 2, z + b.z1() + 0.29};
-        // the same bodies EDGE_GRIP further onto the box: a spot counts only if both fit, so there is a window to land
-        // in (on a wall's top beside a fence post on it, the only free spot was a hundredth of a block on the wall)
-        double[] xg = {xs[0] + EDGE_GRIP, xs[1], xs[2] - EDGE_GRIP}, zg = {zs[0] + EDGE_GRIP, zs[1], zs[2] - EDGE_GRIP};
-        // one shape lookup for all the bodies; each body then checks only the blocks noCollision would scan for it
-        double lx = Double.POSITIVE_INFINITY, hx = Double.NEGATIVE_INFINITY, lz = Double.POSITIVE_INFINITY, hz = Double.NEGATIVE_INFINITY;
-        for (double cx : xs) { lx = Math.min(lx, cx - 0.3); hx = Math.max(hx, cx + 0.3); }
-        for (double cz : zs) { lz = Math.min(lz, cz - 0.3); hz = Math.max(hz, cz + 0.3); }
-        List<World.Hit> hits = w.shapesIn(new Box(lx, top + 1e-3, lz, hx, top + 1.5, hz), null);
-        for (int i = 0; i < 3; i++)
-            for (int k = 0; k < 3; k++) {
-                double cx = xs[i], cz = zs[k];
-                Box body = new Box(cx - 0.3, top + 1e-3, cz - 0.3, cx + 0.3, top + 1.5, cz + 0.3);
-                if (!free(hits, body)) continue;
-                if (i != 1 || k != 1) {
-                    Box grip = new Box(xg[i] - 0.3, top + 1e-3, zg[k] - 0.3, xg[i] + 0.3, top + 1.5, zg[k] + 0.3);
-                    if (!free(hits, grip)) continue;
-                }
-                mark(Mth.floor(cx), cell, Mth.floor(cz), (float) top, GROUND, true);
-            }
-    }
-
-    /** How much further onto a box than the very edge a body standing on its edge must also fit (blocks). */
-    static final double EDGE_GRIP = 0.15;
-
-    /** Same answer as w.noCollision(body, null), given every block touching a region that contains body. */
-    private static boolean free(List<World.Hit> hits, Box body) {
-        double e = World.EPS;
-        int x0 = Mth.floor(body.x0() - e) - 1, x1 = Mth.floor(body.x1() + e) + 1;
-        int y0 = Mth.floor(body.y0() - e) - 1, y1 = Mth.floor(body.y1() + e) + 1;
-        int z0 = Mth.floor(body.z0() - e) - 1, z1 = Mth.floor(body.z1() + e) + 1;
-        for (World.Hit h : hits) {
-            if (h.x() < x0 || h.x() > x1 || h.y() < y0 || h.y() > y1 || h.z() < z0 || h.z() > z1) continue;
-            for (Box m : h.boxes()) if (m.intersects(body)) return false;
-        }
-        return true;
-    }
-
     private void search(Goal goal) {
         LongHeap open = new LongHeap();
         // the goal cell itself, plus a cell below it (goal given as the block you stand on)
         for (int gy : new int[]{goal.y(), goal.y() - 1, goal.y() + 1}) {
-            int g = idx(goal.x(), gy, goal.z());
+            int g = cells.idx(goal.x(), gy, goal.z());
             if (g >= 0 && kind[g] != NONE) {
                 dist[g] = 0;
                 open.add(entry(g, 0));
@@ -583,7 +465,7 @@ final class GuideMap {
         List<Integer> later = new ArrayList<>();
         List<Float> laterVals = new ArrayList<>();
         List<Boolean> laterNear = new ArrayList<>();
-        if (coarse != null && (idx(goal.x(), goal.y(), goal.z()) < 0 || coarse.viaEdges())) {
+        if (coarse != null && (cells.idx(goal.x(), goal.y(), goal.z()) < 0 || coarse.viaEdges())) {
             // goal outside the area: the rough map says how far it is from each stand cell on the edge, on any side;
             // also with the goal inside when the rough map found the way to it leads out of its area first
             exitCell = new boolean[stand.length];
@@ -602,8 +484,11 @@ final class GuideMap {
                             laterNear.add(false);
                             continue;
                         }
-                        dist[i] = (float) d;
-                        open.add(entry(i, dist[i]));
+                        // never above what a cell has already (the goal itself on the edge, seeded at 0)
+                        if (d < dist[i]) {
+                            dist[i] = (float) d;
+                            open.add(entry(i, dist[i]));
+                        }
                     }
                 }
         }
@@ -624,7 +509,7 @@ final class GuideMap {
                         laterNear.add(true);
                     }
         }
-        if (idx(goal.x(), goal.y(), goal.z()) < 0 && exitCell == null) {
+        if (cells.idx(goal.x(), goal.y(), goal.z()) < 0 && exitCell == null) {
             // goal outside the area: every stand cell on the edge is an exit, rated by straight-line distance
             for (int ix = 0; ix < sx; ix++)
                 for (int iz = 0; iz < sz; iz++) {
@@ -643,14 +528,16 @@ final class GuideMap {
         // rated the same from where it is: the next plan is made with the effect, so it may join what this can't
         java.util.Map<Integer, List<Integer>> portals = new java.util.HashMap<>();
         for (Trigger t : w.triggers) {
-            boolean boost = t.to() == null && t.boosts(speed, jumpBoost);
+            boolean boost = t.to() == null && t.boosts(speed, jumpBoost, pf.key.slowFalling(), pf.key.levitation());
             if (t.to() == null && !boost) continue;
             List<Integer> from = new ArrayList<>();
             for (int x = t.x1(); x <= t.x2(); x++)
                 for (int y = t.y1(); y <= t.y2(); y++)
                     for (int z = t.z1(); z <= t.z2(); z++) {
-                        int i = idx(x, y, z);
-                        if (i >= 0 && kind[i] == GROUND && Math.floor(stand[i] + 1e-3) == y) from.add(i);
+                        int i = cells.idx(x, y, z);
+                        if (i >= 0 && kind[i] == GROUND && Math.floor(stand[i] + 1e-3) == y
+                                && t.picks(x + 0.5, stand[i], z + 0.5, new Box(x + 0.2, stand[i], z + 0.2, x + 0.8, stand[i] + 1.8, z + 0.8)))
+                            from.add(i);
                     }
             if (from.isEmpty()) continue;
             double[] at = boost ? new double[]{(t.x1() + t.x2() + 1) / 2.0, t.y1(), (t.z1() + t.z2() + 1) / 2.0} : t.to();
@@ -663,7 +550,7 @@ final class GuideMap {
             if (!boost && near >= 1) continue;
             int to = -1;
             for (int dy : new int[]{0, -1}) {
-                int i = boost ? -1 : idx((int) Math.floor(at[0]), (int) Math.floor(at[1]) + dy, (int) Math.floor(at[2]));
+                int i = boost ? -1 : cells.idx((int) Math.floor(at[0]), (int) Math.floor(at[1]) + dy, (int) Math.floor(at[2]));
                 if (to < 0 && i >= 0 && kind[i] != NONE) to = i;
             }
             if (to >= 0) {
@@ -690,6 +577,7 @@ final class GuideMap {
         slotY = new short[m];
         int[] cell = new int[m];
         float[] cstand = new float[m], cdist = new float[m], cbounce = bounce == null ? null : new float[m];
+        float[] ccheap = cheap == null ? null : new float[m];
         byte[] ckind = new byte[m], cfloor = new byte[m];
         slotStand = cstand;
         slotKind = ckind;
@@ -703,6 +591,7 @@ final class GuideMap {
                 ckind[k] = kind[i];
                 cfloor[k] = floor[i];
                 if (cbounce != null) cbounce[k] = bounce[i];
+                if (ccheap != null) ccheap[k] = cheap[i];
             }
         // the highest distance among a column's stand cells (+inf while one is unreached): a taken cell has its final
         // distance, never above where the search is now, and no step is cheaper than the straight run, so a column
@@ -714,6 +603,19 @@ final class GuideMap {
             colMax[c] = columnMax(c, cdist);
             int t = c / sz / TILE * tz + c % sz / TILE;
             tileMax[t] = Math.max(tileMax[t], colMax[c]);
+        }
+        // with remembered sections, the cheapest share of a step in each column and tile: the bounds below scale by it
+        float[] colCheap = null, tileCheap = null;
+        if (ccheap != null) {
+            colCheap = new float[cols];
+            tileCheap = new float[tx * tz];
+            Arrays.fill(colCheap, 1);
+            Arrays.fill(tileCheap, 1);
+            for (int c = 0; c < cols; c++) {
+                for (int k = colStart[c]; k < colStart[c + 1]; k++) colCheap[c] = Math.min(colCheap[c], ccheap[k]);
+                int t = c / sz / TILE * tz + c % sz / TILE;
+                tileCheap[t] = Math.min(tileCheap[t], colCheap[c]);
+            }
         }
         double[] runTime = new double[SQRT.length];
         for (int d2 = 0; d2 < runTime.length; d2++) runTime[d2] = SQRT[d2] / pf.maxSpeed;
@@ -765,6 +667,8 @@ final class GuideMap {
                     }
                 int bx = bi / (sy * sz) + x0, by = (bi / sz) % sy + y0, bz = bi % sz + z0;
                 float bh = cstand[bk];
+                // a ban covers a landing within 2 blocks of its own: most cells are near none, and skip the checks
+                boolean banned = !noDeadEnds && nearBan(bx, by, bz);
                 double drop = allowedDrop(bi);
                 int lowY = by - 2 - (int) Math.ceil(maxBounce) - (int) Math.ceil(pf.peak - JUMP_PEAK), highY = by + (int) Math.ceil(drop) + 2;
                 // far columns only count where a drop of that much gives the reach
@@ -780,7 +684,7 @@ final class GuideMap {
                         int nz = Math.max(tk * TILE - biz, Math.max(0, biz - (tk * TILE + TILE - 1)));
                         int nd2 = nx * nx + nz * nz;
                         if (nd2 > r * r) continue;
-                        if (bd + runTime[nd2] >= tileMax[ti * tz + tk]) continue;
+                        if (bd + runTime[nd2] * (tileCheap == null ? 1 : tileCheap[ti * tz + tk]) >= tileMax[ti * tz + tk]) continue;
                         if (nd2 > REACH * REACH && tileTop[ti * tz + tk] + maxBounce < bh + dropFor[nd2]) continue;
                         for (int ix = ti * TILE; ix < Math.min(sx, ti * TILE + TILE); ix++)
                             for (int iz = tk * TILE; iz < Math.min(sz, tk * TILE + TILE); iz++) {
@@ -790,7 +694,7 @@ final class GuideMap {
                                 if (d2 > r * r) continue;
                                 // no cost is below the straight run at top speed (plus the climb)
                                 double run = runTime[d2];
-                                if (bd + run >= colMax[c]) continue;
+                                if (bd + run * (colCheap == null ? 1 : colCheap[c]) >= colMax[c]) continue;
                                 if (d2 > REACH * REACH && cstand[to - 1] + maxBounce < bh + dropFor[d2]) continue;
                                 double far = d2 > REACH * REACH ? dropFor[d2] : 0;
                                 for (int k = from; k < to; k++) {
@@ -803,11 +707,14 @@ final class GuideMap {
                                     if (bh - ah > climbLimit + bounceA || (d2 > 2 && ah - bh > drop) || (far > 0 && ah + bounceA - bh < far)) continue;
                                     // where even that can't beat what a already has, skip the path checks; the result is the same
                                     double lb = run + Math.max(bh - ah, 0) * 2;
-                                    if (bd + lb >= cdist[k]) continue;
-                                    if (!noDeadEnds && dead(cell[k], bi)) continue;
-                                    double cst = cost(ax, az, ah, ckind[k], cfloor[k], bx, bz, bh, bkind, drop, bounceA, bd, cdist[k]);
+                                    // a step between two blocks of remembered sections costs a share of the usual
+                                    double f = ccheap == null ? 1 : Math.max(ccheap[k], ccheap[bk]);
+                                    if (bd + lb * f >= cdist[k]) continue;
+                                    if (banned && dead(cell[k], bi)) continue;
+                                    double cst = f == 1 ? cost(ax, az, ah, ckind[k], cfloor[k], bx, bz, bh, bkind, drop, bounceA, bd, cdist[k])
+                                            : cost(ax, az, ah, ckind[k], cfloor[k], bx, bz, bh, bkind, drop, bounceA, 0, (float) ((cdist[k] - bd) / f));
                                     if (cst < 0) continue;
-                                    float nd = (float) (bd + cst);
+                                    float nd = (float) (bd + cst * f);
                                     if (nd < cdist[k]) {
                                         cdist[k] = nd;
                                         lowered(c, cdist, colMax, tileMax);
@@ -1009,18 +916,18 @@ final class GuideMap {
         }
         // a step to a neighbouring cell crosses a block edge: iron bars, panes, fence gates or two walls meeting
         // at a corner sit right there, and a cell holds stand spots on both sides of them
-        if (hd <= 1.5 && hd > 0 && !stepClear(ax, az, bx, bz, Math.max(ah, bh))) return -1;
+        if (hd <= 1.5 && hd > 0 && !cells.stepClear(ax, az, bx, bz, Math.max(ah, bh))) return -1;
         // two floors in one column (a roof over a room): only a ladder or water between them joins them, never a
         // step through the floor you stand on
-        if (hd == 0 && (!soft || !fallOpen(bx, bz, Math.min(ah, bh) + 0.1, Math.max(ah, bh) - 0.01))) return -1;
+        if (hd == 0 && (!soft || !cells.fallOpen(bx, bz, Math.min(ah, bh) + 0.1, Math.max(ah, bh) - 0.01))) return -1;
         // pathClear looks at take-off height; dropping into b (a ladder or water too) the body
         // also needs a way down from there (not a roof over the floor it lands on): b's own column, or the column beside it on a's side all the way down, to slip
         // in under the ledge once the head is below it
         // down past a ladder: it holds you to 0.15 blocks a tick, falling or not, in the column you go down
         int ladders = up < -0.5 ? ladderBelow(bx, bz, bh, ah) : 0;
-        if (hd > 0 && ah - bh > 0.3 && !fallOpen(bx, bz, bh + 1.8, ah + 1.5)) {
+        if (hd > 0 && ah - bh > 0.3 && !cells.fallOpen(bx, bz, bh + 1.8, ah + 1.5)) {
             int sx1 = bx - (int) Math.signum(dx), sz1 = bz - (int) Math.signum(dz);
-            boolean viaX = dx != 0 && fallOpen(sx1, bz, bh, ah + 1.5), viaZ = dz != 0 && fallOpen(bx, sz1, bh, ah + 1.5);
+            boolean viaX = dx != 0 && cells.fallOpen(sx1, bz, bh, ah + 1.5), viaZ = dz != 0 && cells.fallOpen(bx, sz1, bh, ah + 1.5);
             if (!viaX && !viaZ) return -1;
             // in under the ledge from the column beside: the quicker of the two ways down
             int side = Math.min(viaX ? ladderBelow(sx1, bz, bh, ah) : Integer.MAX_VALUE, viaZ ? ladderBelow(bx, sz1, bh, ah) : Integer.MAX_VALUE);
@@ -1165,24 +1072,25 @@ final class GuideMap {
     private boolean pathClear(int ax, int az, double ah, int bx, int bz, double bh) {
         double base = Math.max(ah, bh);
         int dx = bx - ax, dz = bz - az;
-        if (segmentClear(ax, az, bx, bz, ax, az, bx, bz, base) && endsClear(ax, az, ah, dx, dz, bx, bz, bh, dx, dz))
+        if (cells.segmentClear(ax, az, bx, bz, ax, az, bx, bz, base) && cells.endsClear(ax, az, ah, dx, dz, bx, bz, bh, dx, dz))
             return true;
         // round a corner only when one leg is a single block: a longer turn in the air can't be steered (a jump of
         // 4 one way then 2 the other cost whole plans before it was banned)
-        if (dx != 0 && dz != 0 && Math.min(Math.abs(dx), Math.abs(dz)) <= 1) {
-            if (segmentClear(ax, az, bx, az, ax, az, bx, bz, base) && segmentClear(bx, az, bx, bz, ax, az, bx, bz, base)
-                    && endsClear(ax, az, ah, dx, 0, bx, bz, bh, 0, dz)) return true;
-            if (segmentClear(ax, az, ax, bz, ax, az, bx, bz, base) && segmentClear(ax, bz, bx, bz, ax, az, bx, bz, base)
-                    && endsClear(ax, az, ah, 0, dz, bx, bz, bh, dx, 0)) return true;
+        if (airTurns && dx != 0 && dz != 0 && Math.min(Math.abs(dx), Math.abs(dz)) <= 1) {
+            if (cells.segmentClear(ax, az, bx, az, ax, az, bx, bz, base) && cells.segmentClear(bx, az, bx, bz, ax, az, bx, bz, base)
+                    && cells.endsClear(ax, az, ah, dx, 0, bx, bz, bh, 0, dz)) return true;
+            if (cells.segmentClear(ax, az, ax, bz, ax, az, bx, bz, base) && cells.segmentClear(ax, bz, bx, bz, ax, az, bx, bz, base)
+                    && cells.endsClear(ax, az, ah, 0, dz, bx, bz, bh, dx, 0)) return true;
         }
         // a neo: one block to the side, along the wall and back in around its end
+        if (!neos) return false;
         int ox = Math.abs(dz) >= Math.abs(dx) ? 1 : 0, oz = 1 - ox;
         for (int side = -1; side <= 1; side += 2) {
             int px = ox * side, pz = oz * side;
-            if (segmentClear(ax, az, ax + px, az + pz, ax, az, bx, bz, base)
-                    && segmentClear(ax + px, az + pz, bx + px, bz + pz, ax, az, bx, bz, base)
-                    && segmentClear(bx + px, bz + pz, bx, bz, ax, az, bx, bz, base)
-                    && endsClear(ax, az, ah, px, pz, bx, bz, bh, -px, -pz)) {
+            if (cells.segmentClear(ax, az, ax + px, az + pz, ax, az, bx, bz, base)
+                    && cells.segmentClear(ax + px, az + pz, bx + px, bz + pz, ax, az, bx, bz, base)
+                    && cells.segmentClear(bx + px, bz + pz, bx, bz, ax, az, bx, bz, base)
+                    && cells.endsClear(ax, az, ah, px, pz, bx, bz, bh, -px, -pz)) {
                 lastBent = true;
                 return true;
             }
@@ -1191,186 +1099,26 @@ final class GuideMap {
     }
 
     /**
-     * True when a body at feet height {@code base} fits through every column the line from the middle of s to the
-     * middle of e crosses (an exact grid walk). Where the line passes exactly through a corner it only touches the
-     * two blocks beside it, so it is blocked only if both are. The take-off and landing cells a and b are left to
-     * endsClear.
+     * True when the player stands in the outer ring of columns where the guide's way leads out of this area: the goal
+     * lies outside it, or (exits rated by the rough map) the way to a goal inside leads out first.
      */
-    private boolean segmentClear(int sx, int sz, int ex, int ez, int ax, int az, int bx, int bz, double base) {
-        double lo = base + 0.6, hi = base + 1.5; // step-up height to sneaking head height
-        int nx = Math.abs(ex - sx), nz = Math.abs(ez - sz), stepX = Integer.signum(ex - sx), stepZ = Integer.signum(ez - sz);
-        int x = sx, z = sz;
-        if (!cellClear(x, z, ax, az, bx, bz, lo, hi)) return false;
-        for (int ix = 0, iz = 0; ix < nx || iz < nz; ) {
-            long cx = (1 + 2L * ix) * nz, cz = (1 + 2L * iz) * nx; // which boundary comes first, scaled to integers
-            if (cx == cz) {
-                if (!cellClear(x + stepX, z, ax, az, bx, bz, lo, hi) && !cellClear(x, z + stepZ, ax, az, bx, bz, lo, hi))
-                    return false;
-                x += stepX;
-                z += stepZ;
-                ix++;
-                iz++;
-            } else if (cx < cz) {
-                x += stepX;
-                ix++;
-            } else {
-                z += stepZ;
-                iz++;
-            }
-            if (!cellClear(x, z, ax, az, bx, bz, lo, hi)) return false;
-        }
-        return true;
-    }
-
-    private boolean cellClear(int x, int z, int ax, int az, int bx, int bz, double lo, double hi) {
-        if ((x == ax && z == az) || (x == bx && z == bz)) return true;
-        return openBetween(x, z, lo, hi);
-    }
-
-    /** Per column, one bit per cell height that holds any collision box (solidLo set), so empty stretches are passed without a look at the big arrays. */
-    private final int maskWords;
-    private final long[] solidMask;
-
-    /** Whether any cell of column (ix, iz) from height iy0 to iy1 (local, inclusive; the part outside the area ignored) holds a collision box. */
-    private boolean anySolid(int ix, int iz, int iy0, int iy1) {
-        iy0 = Math.max(iy0, 0);
-        iy1 = Math.min(iy1, sy - 1);
-        if (iy0 > iy1) return false;
-        for (int wi = iy0 >> 6; wi <= iy1 >> 6; wi++) {
-            int lo = Math.max(iy0, wi << 6) - (wi << 6), hi = Math.min(iy1, (wi << 6) + 63) - (wi << 6);
-            long bits = hi - lo == 63 ? -1L : ((1L << hi - lo + 1) - 1) << lo;
-            if ((solidMask[(ix * sz + iz) * maskWords + wi] & bits) != 0) return true;
-        }
-        return false;
-    }
-
-    /** openBetween for falling down a column: a ladder or vine there is something to climb down, not a lid. */
-    private boolean fallOpen(int x, int z, double lo, double hi) {
-        if (x >= x0 && z >= z0 && x < x0 + sx && z < z0 + sz && !anySolid(x - x0, z - z0, Mth.floor(lo) - y0, Mth.floor(hi - 1e-6) - y0))
-            return true;
-        for (int cy = Mth.floor(lo); cy <= Mth.floor(hi - 1e-6); cy++) {
-            int i = idx(x, cy, z);
-            if (i < 0 || Float.isNaN(solidLo[i]) || kind[i] == CLIMB) continue;
-            if (cy + solidLo[i] < hi && cy + solidHi[i] > lo) return false;
-        }
-        return true;
-    }
-
-    /**
-     * True when nothing solid in column x, z overlaps the heights lo to hi. A column outside the area is looked up
-     * in the world itself: taken as open, a neo "around" a wall there would open a way that isn't there.
-     */
-    private boolean openBetween(int x, int z, double lo, double hi) {
-        if (x < x0 || z < z0 || x >= x0 + sx || z >= z0 + sz)
-            return w.collisionBoxes(new Box(x + 1e-7, lo + 1e-7, z + 1e-7, x + 1 - 1e-7, hi - 1e-7, z + 1 - 1e-7), null).isEmpty();
-        if (!anySolid(x - x0, z - z0, Mth.floor(lo) - y0, Mth.floor(hi - 1e-6) - y0)) return true;
-        for (int cy = Mth.floor(lo); cy <= Mth.floor(hi - 1e-6); cy++) {
-            int i = idx(x, cy, z);
-            if (i < 0 || Float.isNaN(solidLo[i])) continue;
-            if (cy + solidLo[i] < hi && cy + solidHi[i] > lo) return false;
-        }
-        return true;
-    }
-
-    /**
-     * segmentClear skips the take-off and landing cells; a thin barrier inside them (a closed door, a pane at the
-     * edge of the block) is checked here, on the line leaving a in direction (dxa, dza) and entering b in direction
-     * (dxb, dzb), over the first and last half block. Thin touching boxes, so a door 0.19 thick can't slip between,
-     * kept inside the end cell so they don't clip the wall beside an opening.
-     */
-    private boolean endsClear(int ax, int az, double ah, int dxa, int dza, int bx, int bz, double bh, int dxb, int dzb) {
-        for (int end = 0; end < 2; end++) {
-            int x = end == 0 ? ax : bx, z = end == 0 ? az : bz;
-            double base = end == 0 ? ah : bh; // near each end the feet are at about that end's height
-            if (columnEmpty(x, z, base)) continue; // the usual case: open air
-            int ox = end == 0 ? dxa : -dxb, oz = end == 0 ? dza : -dzb; // pointing out of the cell
-            if (ox == 0 || oz == 0) {
-                // along an axis (every L-shaped path): the same few answers over and over, so remember them
-                int dir = ox > 0 ? 0 : ox < 0 ? 1 : oz > 0 ? 2 : 3;
-                int k = idx(x, Mth.floor(base), z) * 4 + dir;
-                if (axisEnd[k] == 0) axisEnd[k] = (byte) (lineClear(x, z, base, Integer.signum(ox), Integer.signum(oz)) ? 1 : 2);
-                if (axisEnd[k] == 2) return false;
-            } else {
-                double len = Math.hypot(ox, oz);
-                if (!lineClear(x, z, base, ox / len, oz / len)) return false;
-            }
-        }
-        return true;
-    }
-
-    /** endsClear's answers along the axes per stand cell and direction (+x, -x, +z, -z): 0 unknown, 1 clear, 2 blocked. */
-    private byte[] axisEnd;
-    /** lineClear's collision boxes per column and feet block, fetched on first use. */
-    private List<Box>[] columnBoxes;
-
-    /** True when the thin line from the middle of cell x, z out in direction (ux, uz) is clear for half a block. */
-    private boolean lineClear(int x, int z, double base, double ux, double uz) {
-        // the probes stay inside this column: its boxes from the feet's block up, fetched once per stand cell
-        int fb = Mth.floor(base), key = idx(x, fb, z);
-        List<Box> solid = key >= 0 ? columnBoxes[key] : null;
-        if (solid == null) {
-            solid = w.collisionBoxes(new Box(x, fb, z, x + 1, fb + 3, z + 1), null);
-            if (key >= 0) columnBoxes[key] = solid;
-        }
-        if (solid.isEmpty()) return true;
-        for (double d = 0.05; d < 0.6; d += 0.1) {
-            double cx = x + 0.5 + ux * d, cz = z + 0.5 + uz * d;
-            Box b = new Box(Math.max(cx - 0.05, x), base + 0.6, Math.max(cz - 0.05, z),
-                    Math.min(cx + 0.05, x + 1), base + 1.5, Math.min(cz + 0.05, z + 1));
-            if (b.x0() < b.x1() && b.z0() < b.z1() && hits(solid, b)) return false;
-        }
-        return true;
-    }
-
-    /** Whether b overlaps any of the boxes: World.noCollision's test, for boxes already fetched around b. */
-    private static boolean hits(List<Box> solid, Box b) {
-        for (Box s : solid) if (s.intersects(b)) return true;
-        return false;
-    }
-
-    /** True when nothing solid sits in column x, z between step-up and sneaking head height above {@code base}. */
-    private boolean columnEmpty(int x, int z, double base) {
-        if (x >= x0 && z >= z0 && x < x0 + sx && z < z0 + sz
-                && !anySolid(x - x0, z - z0, Mth.floor(base + 0.6) - y0, Mth.floor(base + 1.5 - 1e-6) - y0)) return true;
-        for (int cy = Mth.floor(base + 0.6); cy <= Mth.floor(base + 1.5 - 1e-6); cy++) {
-            int i = idx(x, cy, z);
-            if (i >= 0 && !Float.isNaN(solidLo[i])) return false;
-        }
-        return true;
-    }
-
-    /** True when a slim body (from step-up height to sneaking head height above {@code base}) can slide from cell a to b. */
-    private boolean stepClear(int ax, int az, int bx, int bz, double base) {
-        if (straightStepClear(ax, az, bx, bz, base)) return true;
-        // a diagonal step past a block on one side bends round it, through the open side
-        return ax != bx && az != bz
-                && (straightStepClear(ax, az, bx, az, base) && straightStepClear(bx, az, bx, bz, base)
-                || straightStepClear(ax, az, ax, bz, base) && straightStepClear(ax, bz, bx, bz, base));
-    }
-
-    private boolean straightStepClear(int ax, int az, int bx, int bz, double base) {
-        double lx = ax + 0.5 + (bx - ax) / 4.0, lz = az + 0.5 + (bz - az) / 4.0;
-        double hx = ax + 0.5 + (bx - ax) * 3 / 4.0, hz = az + 0.5 + (bz - az) * 3 / 4.0;
-        List<Box> solid = w.collisionBoxes(new Box(Math.min(lx, hx) - 0.25, base + 0.6, Math.min(lz, hz) - 0.25,
-                Math.max(lx, hx) + 0.25, base + 1.5, Math.max(lz, hz) + 0.25), null);
-        if (solid.isEmpty()) return true;
-        for (int k = 1; k <= 3; k++) {
-            double cx = ax + 0.5 + (bx - ax) * k / 4.0, cz = az + 0.5 + (bz - az) * k / 4.0;
-            if (hits(solid, new Box(cx - 0.25, base + 0.6, cz - 0.25, cx + 0.25, base + 1.5, cz + 0.25))) return false;
-        }
-        return true;
-    }
-
-    /** True when the goal lies outside this area and the player stands in its outer ring of columns. */
     boolean atExit(PlayerSim p, Goal goal) {
-        if (idx(goal.x(), goal.y(), goal.z()) >= 0 || !(p.onGround || p.inWater)) return false;
+        if (!(p.onGround || p.inWater)) return false;
         if (exitCell != null) {
             int i = under(p);
             // only where leaving is the guide's best way on: an edge cell whose route goes on inside the box isn't one
             return i >= 0 && exitCell[i] && next[i] < 0 && (p.bx() - x0 <= 0 || p.bz() - z0 <= 0 || p.bx() - x0 >= sx - 1 || p.bz() - z0 >= sz - 1);
         }
+        if (cells.idx(goal.x(), goal.y(), goal.z()) >= 0) return false;
         return exit(goal, Math.max(0, Math.min(sx - 1, p.bx() - x0)), Math.max(0, Math.min(sz - 1, p.bz() - z0)))
                 && (p.bx() - x0 <= 0 || p.bz() - z0 <= 0 || p.bx() - x0 >= sx - 1 || p.bz() - z0 >= sz - 1);
+    }
+
+    /** True when the player stands where the guide's way ends near a goal nothing connects to (see nearEnd). */
+    boolean atNearEnd(PlayerSim p) {
+        if (nearEnd == null || !(p.onGround || p.inWater)) return false;
+        int i = under(p);
+        return i >= 0 && nearEnd.get(i) && next[i] < 0;
     }
 
     /**
@@ -1406,6 +1154,18 @@ final class GuideMap {
      * through a wall. A cell holds one stand height, so a surface a little above the feet in the feet's own block (the
      * edge of a head or slab beside you) stands in for the floor it hides.
      */
+    /**
+     * The share of its usual cost a step of the planner from a to b costs: below 1 only where both stand on blocks of
+     * remembered sections, as in this map's own steps. The planner's cost has to follow the map's: with the map alone
+     * cheaper, each step along a section cost the planner more than its distance to the goal went down, and it
+     * searched the whole area before taking the section (a remembered tree climb took 15000 nodes instead of 12).
+     */
+    double share(PlayerSim a, PlayerSim b) {
+        if (cheap == null) return 1;
+        int i = under(a), j = under(b);
+        return i < 0 || j < 0 ? 1 : Math.max(cheap[i], cheap[j]);
+    }
+
     private int under(PlayerSim p) {
         // on the ground the floor is right under the feet: a cell further down is another floor (a room under the
         // roof you stand on) and would make the roof look as good as the room
@@ -1413,7 +1173,7 @@ final class GuideMap {
         for (int x = Mth.floor(p.x - 0.3); x <= Mth.floor(p.x + 0.3); x++)
             for (int z = Mth.floor(p.z - 0.3); z <= Mth.floor(p.z + 0.3); z++)
                 for (int cy = y; cy >= y - depth; cy--) {
-                    int i = idx(x, cy, z);
+                    int i = cells.idx(x, cy, z);
                     if (i >= 0 && kind[i] != NONE && (stand[i] <= p.y + 1e-3 || cy == y)) {
                         // in the air above a dead end (a pit you're jumping over) the cell below says nothing; in
                         // water it does: you're in it, and water you can't climb out of (a river between high banks)
@@ -1428,7 +1188,7 @@ final class GuideMap {
             for (int x = Mth.floor(p.x) - 1; x <= Mth.floor(p.x) + 1; x++)
                 for (int z = Mth.floor(p.z) - 1; z <= Mth.floor(p.z) + 1; z++)
                     for (int cy = y + 1; cy >= y - 1; cy--) {
-                        int i = idx(x, cy, z);
+                        int i = cells.idx(x, cy, z);
                         if (i >= 0 && kind[i] != NONE && (best < 0 || dist[i] < dist[best])) best = i;
                     }
         }
@@ -1467,6 +1227,13 @@ final class GuideMap {
         return null;
     }
 
+    /** Whether a ban's landing is within 2 blocks of (x, y, z) (DeadEnds.Step.covers). */
+    private boolean nearBan(int x, int y, int z) {
+        for (DeadEnds.Step s : deadEnds)
+            if (Math.abs(x - s.bx()) <= 2 && Math.abs(y - s.by()) <= 2 && Math.abs(z - s.bz()) <= 2) return true;
+        return false;
+    }
+
     private boolean dead(int a, int b) {
         int ax = a / (sy * sz) + x0, ay = (a / sz) % sy + y0, az = a % sz + z0;
         int bx = b / (sy * sz) + x0, by = (b / sz) % sy + y0, bz = b % sz + z0;
@@ -1484,14 +1251,55 @@ final class GuideMap {
         return i < 0 || next[i] < 0 ? null : step(i, next[i]);
     }
 
+    /** Stand cells {@link #pitExit} looks at before it takes a floor for open ground rather than a pit. */
+    static final int PIT_CELLS = 4096;
+
+    /**
+     * After a drop from {@code top} to {@code low}: the step by which the guide's way leaves the floor the player
+     * landed on, when that floor is a pit, or null. A pit is the stand cells one can walk, step and climb around in
+     * from the landing (neighbouring cells only, no jumps across), with none as high as the floor dropped from: once
+     * down, a jump out is the only way on, and if the search can't make it the player is stuck there.
+     */
+    DeadEnds.Step pitExit(PlayerSim top, PlayerSim low) {
+        int start = under(low), from = under(top);
+        if (start < 0 || from < 0 || dist[start] == Float.POSITIVE_INFINITY) return null;
+        float high = stand[from] - 0.6f;
+        java.util.BitSet pit = new java.util.BitSet(stand.length);
+        int[] queue = new int[PIT_CELLS];
+        int n = 0;
+        queue[n++] = start;
+        pit.set(start);
+        for (int q = 0; q < n; q++) {
+            int a = queue[q];
+            if (stand[a] >= high) return null; // a way back up
+            int ax = a / (sy * sz) + x0, az = a % sz + z0;
+            for (int bx = ax - 1; bx <= ax + 1; bx++)
+                for (int bz = az - 1; bz <= az + 1; bz++) {
+                    if (bx < x0 || bz < z0 || bx >= x0 + sx || bz >= z0 + sz) continue;
+                    int c = (bx - x0) * sz + bz - z0;
+                    for (int k = colStart[c]; k < colStart[c + 1]; k++) {
+                        int b = (bx - x0) * sy * sz + slotY[k] * sz + bz - z0;
+                        if (pit.get(b)) continue;
+                        if (cost(ax, az, stand[a], kind[a], floor[a], bx, bz, stand[b], kind[b], allowedDrop(b), bounceOf(a), 0,
+                                Float.POSITIVE_INFINITY) < 0) continue;
+                        if (n == queue.length) return null; // too big for a pit
+                        pit.set(b);
+                        queue[n++] = b;
+                    }
+                }
+        }
+        // the guide's way on from the landing, to the step that leaves the pit
+        int i = start;
+        for (int guard = 0; guard < PIT_CELLS && next[i] >= 0; guard++, i = next[i])
+            if (!pit.get(next[i])) return step(i, next[i]);
+        return null;
+    }
+
     /** The guide's own route from the cell under the player: {x, y, z, feet height, ticks to goal} per cell. */
     java.util.List<double[]> route(PlayerSim p) {
         java.util.List<double[]> out = new java.util.ArrayList<>();
-        int i = -1;
-        for (int cy = Mth.floor(p.y + 1e-6); cy >= Mth.floor(p.y) - 6 && i < 0; cy--) {
-            int c = idx(p.bx(), cy, p.bz());
-            if (c >= 0 && kind[c] != NONE) i = c;
-        }
+        // the cell h rates the player by: on a block's edge the middle column alone may have no floor
+        int i = under(p);
         for (int guard = 0; i >= 0 && guard < 500; guard++, i = next[i]) {
             out.add(new double[]{i / (sy * sz) + x0, (i / sz) % sy + y0, i % sz + z0, stand[i], dist[i]});
         }
@@ -1507,7 +1315,7 @@ final class GuideMap {
         java.util.List<double[]> r = route(p);
         if (r.isEmpty()) return false;
         double[] e = r.get(r.size() - 1);
-        int i = idx((int) e[0], (int) e[1], (int) e[2]);
+        int i = cells.idx((int) e[0], (int) e[1], (int) e[2]);
         return i >= 0 && nearEnd.get(i) && next[i] < 0;
     }
 
@@ -1519,7 +1327,7 @@ final class GuideMap {
         for (int x = px - 3; x <= px + 3; x++)
             for (int z = pz - 3; z <= pz + 3; z++)
                 for (int y = py - 3; y <= py + 2; y++) {
-                    int i = idx(x, y, z);
+                    int i = cells.idx(x, y, z);
                     if (i >= 0 && dist[i] < best) {
                         best = dist[i];
                         bx = x;

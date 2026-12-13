@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MinePather plan viewer</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; font: 13px/1.4 system-ui, sans-serif; background: #1d2026; color: #e6e6e6; }
+  #view { position: absolute; inset: 0; }
+  #panel { position: absolute; top: 8px; left: 8px; width: 340px; padding: 10px 12px; background: rgba(20, 22, 27, 0.88); border-radius: 6px; }
+  #panel h1 { font-size: 14px; margin: 0 0 6px; }
+  #panel .row { display: flex; gap: 6px; align-items: center; margin: 6px 0; }
+  #panel input[type=range] { flex: 1; }
+  #panel button { background: #343944; color: inherit; border: 1px solid #4a505c; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+  #panel button:hover { background: #404653; }
+  #info { white-space: pre-wrap; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  #keys span { display: inline-block; padding: 1px 5px; margin: 1px; border-radius: 3px; background: #2b2f37; color: #6b7280; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  #keys span.on { background: #2f6fde; color: #fff; }
+  #plans { max-height: 180px; overflow: auto; font-size: 12px; margin-top: 6px; }
+  #plans div { padding: 1px 3px; cursor: pointer; }
+  #plans div.now { background: #2b2f37; }
+  #plans div.bad { color: #f08a7e; }
+  #drop { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 16px; color: #9aa1ad; pointer-events: none; }
+  .muted { color: #9aa1ad; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="drop">Drop a file from <code>&nbsp;--json-out&nbsp;</code> here, or pick one above</div>
+<div id="panel">
+  <h1>MinePather plan viewer</h1>
+  <div class="row"><input type="file" id="file" accept=".json"></div>
+  <div id="loaded" class="muted"></div>
+  <div class="row">
+    <button id="back" title="Left arrow">&#9664;</button>
+    <button id="play" title="Space">Play</button>
+    <button id="next" title="Right arrow">&#9654;</button>
+    <select id="speed" title="Playback speed">
+      <option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option>
+    </select>
+    <label><input type="checkbox" id="follow" checked> follow</label>
+  </div>
+  <div class="row"><input type="range" id="tick" min="0" max="0" value="0"></div>
+  <div id="keys"></div>
+  <div id="info"></div>
+  <div id="plans"></div>
+  <div class="muted" style="margin-top:6px">Drag to turn, right-drag to move, wheel to zoom. Arrows step a tick, Home/End jump, Space plays.</div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $ = id => document.getElementById(id);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+$('view').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1d2026);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
+const controls = new OrbitControls(camera, renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444455, 2.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+sun.position.set(0.4, 1, 0.25);
+scene.add(sun);
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+let run = null, tick = 0, playing = false, world = null, player, facing, pathLine;
+const KEYS = ['fwd', 'back', 'left', 'right', 'sprint', 'jump', 'sneak'];
+
+// a block's colour from its name: a few known ones, else a stable muted colour
+function colour(name) {
+  const known = { grass_block: 0x5d9b3a, dirt: 0x86603e, stone: 0x8a8a8a, slime_block: 0x76c35a, water: 0x3f76e4, ice: 0x9cc3f5,
+    packed_ice: 0x8db5ef, ladder: 0xa27c47, vine: 0x3f7f2a, glass: 0xc8e6f0, glass_pane: 0xc8e6f0, oak_leaves: 0x4c8a2e };
+  if (known[name]) return known[name];
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return new THREE.Color().setHSL((h % 360) / 360, 0.25, 0.5).getHex();
+}
+
+function load(data) {
+  run = data;
+  if (world) scene.remove(world);
+  world = new THREE.Group();
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  const edges = new THREE.EdgesGeometry(unit);
+  const mats = new Map();
+  const mat = (name, fluid) => {
+    const k = fluid ? 'fluid:' + fluid : name;
+    if (!mats.has(k)) mats.set(k, new THREE.MeshLambertMaterial({ color: fluid === 'lava' ? 0xe0561b : colour(fluid || name),
+      transparent: !!fluid, opacity: fluid ? 0.35 : 1, depthWrite: !fluid }));
+    return mats.get(k);
+  };
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 });
+  const thin = new THREE.LineBasicMaterial({ color: 0xbbbbbb, transparent: true, opacity: 0.6 });
+  for (const b of data.blocks) {
+    const [x, y, z] = b.pos;
+    // a block without collision (vines, water, flowers) as a box outline; water and lava as a see-through cube
+    const boxes = b.boxes.length ? b.boxes : b.fluid ? [[0, 0, 0, 1, 0.9, 1]] : [];
+    for (const [x0, y0, z0, x1, y1, z1] of boxes) {
+      const m = new THREE.Mesh(unit, mat(b.name, b.fluid));
+      m.scale.set(Math.max(x1 - x0, 0.01), Math.max(y1 - y0, 0.01), Math.max(z1 - z0, 0.01));
+      m.position.set(x + (x0 + x1) / 2, y + (y0 + y1) / 2, z + (z0 + z1) / 2);
+      world.add(m);
+      if (!b.fluid) {
+        const e = new THREE.LineSegments(edges, edgeMat);
+        e.scale.copy(m.scale);
+        e.position.copy(m.position);
+        world.add(e);
+      }
+    }
+    if (!b.boxes.length && !b.fluid) {
+      const e = new THREE.LineSegments(edges, thin);
+      e.scale.set(0.98, 0.98, 0.98);
+      e.position.set(x + 0.5, y + 0.5, z + 0.5);
+      world.add(e);
+    }
+  }
+  // goals: checkpoints yellow, the goal green (the block the feet must end up in)
+  data.goals.forEach((g, i) => {
+    const last = i === data.goals.length - 1;
+    const m = new THREE.Mesh(unit, new THREE.MeshBasicMaterial({ color: last ? 0x3ddc5a : 0xf2c94c, transparent: true, opacity: 0.3, depthWrite: false }));
+    m.position.set(g[0] + 0.5, g[1] + 0.5, g[2] + 0.5);
+    world.add(m);
+  });
+  // the path: feet positions tick by tick, with a dot per tick, red where the player is on the ground
+  const pts = data.ticks.map(t => new THREE.Vector3(t.pos[0], t.pos[1] + 0.02, t.pos[2]));
+  pathLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x4aa3ff }));
+  world.add(pathLine);
+  const dots = new THREE.BufferGeometry().setFromPoints(pts);
+  dots.setAttribute('color', new THREE.Float32BufferAttribute(data.ticks.flatMap(t => t.ground ? [1, 0.4, 0.3] : [0.6, 0.8, 1]), 3));
+  world.add(new THREE.Points(dots, new THREE.PointsMaterial({ size: 0.08, vertexColors: true })));
+  // the player's hitbox and where it faces
+  player = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xffffff }));
+  world.add(player);
+  facing = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(), 0.8, 0xffd166, 0.2, 0.12);
+  world.add(facing);
+  scene.add(world);
+
+  $('tick').max = data.ticks.length - 1;
+  $('drop').style.display = 'none';
+  $('loaded').textContent = `${data.map}: ${data.ticks.length - 1} ticks, ${data.blocks.length} blocks, goal ${data.reached ? 'reached' : 'NOT reached'}`;
+  $('plans').innerHTML = '';
+  data.plans.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.textContent = `tick ${p.tick}: ${p.status}${p.then ? ' - ' + p.then : ''}`;
+    if (p.then || (!p.complete && i === data.plans.length - 1 && !data.reached)) d.className = 'bad';
+    d.onclick = () => show(p.tick);
+    $('plans').appendChild(d);
+  });
+  const s = data.ticks[0].pos;
+  controls.target.set(s[0], s[1] + 1, s[2]);
+  camera.position.set(s[0] - 6, s[1] + 5, s[2] - 6);
+  show(0, true);
+}
+
+function planAt(t) {
+  let cur = null;
+  for (const p of run.plans) if (p.tick <= t && !p.then) cur = p;
+  return cur;
+}
+
+function show(t, jump) {
+  if (!run) return;
+  tick = Math.max(0, Math.min(run.ticks.length - 1, Math.round(t)));
+  const s = run.ticks[tick];
+  const [w, h] = s.size;
+  player.scale.set(w, h, w);
+  player.position.set(s.pos[0], s.pos[1] + h / 2, s.pos[2]);
+  const yaw = s.yaw * Math.PI / 180; // Minecraft: yaw 0 faces +z, 90 faces -x
+  facing.position.set(s.pos[0], s.pos[1] + 1.62, s.pos[2]);
+  facing.setDirection(new THREE.Vector3(-Math.sin(yaw), 0, Math.cos(yaw)));
+  if ($('follow').checked) {
+    const target = new THREE.Vector3(s.pos[0], s.pos[1] + 1, s.pos[2]);
+    camera.position.add(target.clone().sub(controls.target));
+    controls.target.copy(target);
+  }
+  $('tick').value = tick;
+  const on = new Set(s.keys.split(' '));
+  $('keys').innerHTML = KEYS.map(k => `<span class="${on.has(k) ? 'on' : ''}">${k}</span>`).join('');
+  const p = planAt(tick);
+  const last = tick === run.ticks.length - 1;
+  $('info').textContent = `tick ${tick} of ${run.ticks.length - 1} (${(tick / 20).toFixed(2)} s)\n`
+    + `feet ${s.pos.map(v => v.toFixed(3)).join(' ')}\nyaw ${s.yaw.toFixed(1)}  ${s.ground ? 'on the ground' : 'in the air'}`
+    + (tick > 0 && !s.keys ? '  (no keys)' : '')
+    + `\nplan: ${p ? p.status : '-'}`
+    + (last ? `\n${run.end}` : '');
+  [...$('plans').children].forEach((d, i) => d.classList.toggle('now', run.plans[i] === p));
+}
+
+$('file').onchange = e => e.target.files[0] && e.target.files[0].text().then(t => load(JSON.parse(t)));
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0];
+  if (f) f.text().then(t => load(JSON.parse(t)));
+});
+const q = new URLSearchParams(location.search).get('file'); // when served over http: index.html?file=run.json
+if (q) fetch(q).then(r => r.json()).then(load);
+
+$('tick').oninput = e => { playing = false; $('play').textContent = 'Play'; show(+e.target.value); };
+$('back').onclick = () => show(tick - 1);
+$('next').onclick = () => show(tick + 1);
+$('play').onclick = () => {
+  if (!run) return;
+  if (tick >= run.ticks.length - 1) show(0);
+  playing = !playing;
+  $('play').textContent = playing ? 'Pause' : 'Play';
+};
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+  if (e.key === 'ArrowLeft') show(tick - 1);
+  else if (e.key === 'ArrowRight') show(tick + 1);
+  else if (e.key === 'Home') show(0);
+  else if (e.key === 'End' && run) show(run.ticks.length - 1);
+  else if (e.key === ' ') $('play').click();
+  else return;
+  e.preventDefault();
+});
+
+let acc = 0, prev = performance.now();
+renderer.setAnimationLoop(now => {
+  const dt = (now - prev) / 1000;
+  prev = now;
+  if (playing && run) {
+    acc += dt * 20 * +$('speed').value; // 20 ticks a second
+    if (acc >= 1) {
+      const n = Math.floor(acc);
+      acc -= n;
+      show(tick + n);
+      if (tick >= run.ticks.length - 1) { playing = false; $('play').textContent = 'Play'; }
+    }
+  } else acc = 0;
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

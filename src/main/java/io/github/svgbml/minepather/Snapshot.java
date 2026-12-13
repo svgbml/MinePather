@@ -2,11 +2,13 @@ package io.github.svgbml.minepather;
 
 import io.github.svgbml.minepather.core.io.MapFile;
 import io.github.svgbml.minepather.core.physics.Box;
+import io.github.svgbml.minepather.core.plan.PlanSettings;
 import io.github.svgbml.minepather.core.world.BlockState;
 import io.github.svgbml.minepather.core.world.World;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.AABB;
 
@@ -26,19 +28,28 @@ final class Snapshot {
 
     /** Copies the area between two corners; unloaded chunks are left out (they read as air). */
     Snapshot(ClientLevel level, int x1, int y1, int z1, int x2, int y2, int z2) {
-        this(level, x1, y1, z1, x2, y2, z2, false);
+        this(level, x1, y1, z1, x2, y2, z2, null);
     }
 
     /**
-     * As above; with openDoors, every door and fence gate a hand opens is copied open (see core Doors): the planner
-     * plans through them and the driver opens them on the way.
+     * As above; with doors (else null), every door, fence gate and hatch a hand opens and those settings let the route
+     * open is copied open (see core Doors): the planner plans through them and the driver opens them on the way.
      */
-    Snapshot(ClientLevel level, int x1, int y1, int z1, int x2, int y2, int z2, boolean openDoors) {
-        this(level, x1, y1, z1, x2, y2, z2, openDoors, java.util.Set.of());
+    Snapshot(ClientLevel level, int x1, int y1, int z1, int x2, int y2, int z2, PlanSettings doors) {
+        this(level, x1, y1, z1, x2, y2, z2, doors, java.util.Set.of());
     }
 
     /** As above, but the doors and gates at shut (BlockPos.asLong) stay as they are: one under a goal is stood on. */
-    Snapshot(ClientLevel level, int x1, int y1, int z1, int x2, int y2, int z2, boolean openDoors, java.util.Set<Long> shut) {
+    Snapshot(ClientLevel level, int x1, int y1, int z1, int x2, int y2, int z2, PlanSettings doors, java.util.Set<Long> shut) {
+        this(level, x1, y1, z1, x2, y2, z2, doors, shut, false);
+    }
+
+    /**
+     * As above; with toSurface, every column is copied up to its top block too, however high (see core
+     * PlanArea.preview: a hill cut off at the box's top is a floor that isn't there). bounds then reach that high.
+     */
+    Snapshot(ClientLevel level, int x1, int y1, int z1, int x2, int y2, int z2, PlanSettings doors, java.util.Set<Long> shut,
+             boolean toSurface) {
         int minY = Math.max(Math.min(y1, y2), Compat.minY(level));
         int maxY = Math.min(Math.max(y1, y2), Compat.maxY(level));
         bounds = new int[]{Math.min(x1, x2), minY, Math.min(z1, z2), Math.max(x1, x2), maxY, Math.max(z1, z2)};
@@ -50,12 +61,14 @@ final class Snapshot {
         for (int x = bounds[0]; x <= bounds[3]; x++)
             for (int z = bounds[2]; z <= bounds[5]; z++) {
                 if (!level.hasChunk(x >> 4, z >> 4)) continue;
-                for (int y = minY; y <= maxY; y++) {
+                int top = toSurface ? Math.max(maxY, Math.min(level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1, Compat.maxY(level))) : maxY;
+                bounds[4] = Math.max(bounds[4], top);
+                for (int y = minY; y <= top; y++) {
                     pos.set(x, y, z);
                     var st = level.getBlockState(pos);
                     if (st.isAir()) continue;
                     // the fingerprint below is taken of the open state too, so a door the driver opens changes nothing
-                    if (openDoors && !shut.contains(pos.asLong())) st = opened(st);
+                    if (doors != null && !shut.contains(pos.asLong())) st = opened(level, pos, st, doors);
                     world.set(x, y, z, convert(level, pos, st));
                     if (st.getBlock() instanceof net.minecraft.world.level.block.CommandBlock) commandBlocks.add(new int[]{x, y, z});
                     key = (key ^ pos.asLong()) * 1099511628211L;
@@ -95,7 +108,8 @@ final class Snapshot {
                             if (be instanceof net.minecraft.world.level.block.entity.CommandBlockEntity cb
                                     && p.getX() >= b[0] && p.getX() <= b[3] && p.getY() >= b[1] && p.getY() <= b[4]
                                     && p.getZ() >= b[2] && p.getZ() <= b[5])
-                                out.add(new MapFile.Command(p.getX(), p.getY(), p.getZ(), cb.getCommandBlock().getCommand()));
+                                out.add(new MapFile.Command(p.getX(), p.getY(), p.getZ(), cb.getCommandBlock().getCommand(),
+                                        cb.isAutomatic() || cb.isPowered()));
                         }
                     }
                 return out;
@@ -111,32 +125,30 @@ final class Snapshot {
      * Air and unloaded chunks read as null (air). Use it on the game thread only.
      */
     static MapFile.Source source(ClientLevel level) {
-        return source(level, false);
+        return source(level, null, java.util.Set.of());
     }
 
-    /** As above; with openDoors, doors and gates a hand opens read open, as in the constructor. */
-    static MapFile.Source source(ClientLevel level, boolean openDoors) {
-        return source(level, openDoors, java.util.Set.of());
-    }
-
-    /** As above; the doors and gates at shut (BlockPos.asLong) stay as they are. */
-    static MapFile.Source source(ClientLevel level, boolean openDoors, java.util.Set<Long> shut) {
+    /** As above; with doors, the doors, gates and hatches they open read open, as in the constructor, but those at shut (BlockPos.asLong) stay as they are. */
+    static MapFile.Source source(ClientLevel level, PlanSettings doors, java.util.Set<Long> shut) {
         Map<net.minecraft.world.level.block.state.BlockState, BlockState> cache = new HashMap<>();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         return (x, y, z) -> {
             if (!level.hasChunk(x >> 4, z >> 4)) return null;
             var st = level.getBlockState(pos.set(x, y, z));
             if (st.isAir()) return null;
-            if (openDoors && !shut.contains(pos.asLong())) st = opened(st);
+            if (doors != null && !shut.contains(pos.asLong())) st = opened(level, pos, st, doors);
             return Compat.hasOffset(st) ? build(level, pos, st) : cache.computeIfAbsent(st, s -> build(level, pos, s));
         };
     }
 
-    /** st open, if it is a door or fence gate a hand opens (core Doors decides by name, iron doors don't). */
-    static net.minecraft.world.level.block.state.BlockState opened(net.minecraft.world.level.block.state.BlockState st) {
+    /** st (at pos) open, if it is a door, fence gate or hatch a hand opens and doors let the route open (core Doors decides). */
+    static net.minecraft.world.level.block.state.BlockState opened(ClientLevel level, BlockPos pos,
+                                                                   net.minecraft.world.level.block.state.BlockState st, PlanSettings doors) {
         var open = net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN;
         if (!st.hasProperty(open) || st.getValue(open)) return st;
-        if (!io.github.svgbml.minepather.core.plan.Doors.openable(new BlockState(name(st), null, null))) return st;
+        var below = level.getBlockState(pos.below());
+        if (!io.github.svgbml.minepather.core.plan.Doors.openable(new BlockState(name(st), null, null),
+                below.isAir() ? null : new BlockState(name(below), null, null), doors)) return st;
         return st.setValue(open, true);
     }
 

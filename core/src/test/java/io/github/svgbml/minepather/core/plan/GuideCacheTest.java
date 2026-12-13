@@ -26,6 +26,26 @@ class GuideCacheTest {
         assertNotSame(a, c.get(w, BOUNDS, new Goal(-5, 0, 5), 3, Set.of()));
     }
 
+    /** A new goal, a ban or new effects search again, on the stand cells already found; a changed block finds them again. */
+    @Test
+    void theStandCellsAreKeptWhileTheBlocksAndTheAreaStay() {
+        GuideCache c = new GuideCache();
+        World w = ground(12);
+        GuideMap a = c.get(w, BOUNDS, new Goal(5, 0, 5), 3, Set.of());
+        GuideMap b = c.get(w, BOUNDS, new Goal(-5, 0, 5), 3, Set.of());
+        assertNotSame(a, b);
+        assertSame(a.cells, b.cells);
+        GuideMap banned = c.get(w, BOUNDS, new Goal(-5, 0, 5), 3, Set.of(new DeadEnds.Step(0, 0, 0, 1, 0, 0)));
+        assertSame(a.cells, banned.cells);
+        assertSame(a.cells, c.get(w, BOUNDS, new Goal(-5, 0, 5), 3, Set.of(), 2, 0).cells);
+        // the same answers as a map made from scratch
+        GuideMap fresh = new GuideMap(w, BOUNDS, new Goal(-5, 0, 5), 3, Set.of());
+        assertArrayEquals(fresh.dist, b.dist);
+        w.set(2, 0, 2, "stone");
+        assertNotSame(a.cells, c.get(w, BOUNDS, new Goal(-5, 0, 5), 3, Set.of()).cells);
+        assertNotSame(a.cells, c.get(ground(12), new int[]{-9, -3, -10, 10, 5, 10}, new Goal(-5, 0, 5), 3, Set.of()).cells);
+    }
+
     @Test
     void otherBoundsBuildANewMap() {
         GuideCache c = new GuideCache();
@@ -46,6 +66,64 @@ class GuideCacheTest {
         assertSame(a, c.get(w2, BOUNDS, g, 3, Set.of()));
         World w3 = ground(12); // contentKey 0: never matched by key
         assertNotSame(a, c.get(w3, BOUNDS, g, 3, Set.of()));
+    }
+
+    /** A world changed in place (a door opened, walls put in) is another world: the maps made on it are rebuilt. */
+    @Test
+    void aWorldEditedInPlaceBuildsNewMaps() {
+        GuideCache c = new GuideCache();
+        World w = ground(12);
+        Goal g = new Goal(5, 0, 5);
+        PlayerSim p = new PlayerSim(w, 0.5, 0, 0.5, 0);
+        int[] mb = {-12, -64, -12, 12, 319, 12};
+        GuideMap a = c.get(w, BOUNDS, g, 3, Set.of());
+        CoarseMap r = c.coarse(w, mb, p, g, 3);
+        assertSame(a, c.get(w, BOUNDS, g, 3, Set.of()));
+        assertSame(r, c.coarse(w, mb, p, g, 3));
+        w.set(2, 0, 2, "stone");
+        assertNotSame(a, c.get(w, BOUNDS, g, 3, Set.of()));
+        assertNotSame(r, c.coarse(w, mb, p, g, 3));
+    }
+
+    /** Near the bottom of the world (or its top) the rough map's area can't reach further down: it is kept all the same. */
+    @Test
+    void theRoughMapIsKeptNearTheBottomOfTheWorld() {
+        GuideCache c = new GuideCache();
+        World w = new World().fill(-12, -64, -12, 12, -64, 12, "bedrock");
+        Goal g = new Goal(5, -63, 5);
+        PlayerSim p = new PlayerSim(w, 0.5, -63, 0.5, 0);
+        int[] mb = {-12, -64, -12, 12, 319, 12};
+        CoarseMap r = c.coarse(w, mb, p, g, 3);
+        assertSame(r, c.coarse(w, mb, p, g, 3));
+        assertSame(r, c.coarse(w, mb, p, g, 3, false));
+    }
+
+    /** With more jump boost the rough map is another one: it reaches other floors. */
+    @Test
+    void theRoughMapIsMadeForTheJumpBoost() {
+        GuideCache c = new GuideCache();
+        World w = ground(12);
+        Goal g = new Goal(5, 0, 5);
+        PlayerSim p = new PlayerSim(w, 0.5, 0, 0.5, 0);
+        int[] mb = {-12, -64, -12, 12, 319, 12};
+        CoarseMap r = c.coarse(w, mb, p, g, 3);
+        p.jumpBoost = 2;
+        assertNotSame(r, c.coarse(w, mb, p, g, 3));
+    }
+
+    /** Standing on a block's edge, the middle of the body over nothing: the guide's route starts under the feet all the same. */
+    @Test
+    void theRouteStartsUnderTheBodyOnABlocksEdge() {
+        World w = new World().fill(0, -1, -2, 8, -1, 2, "stone");
+        Goal g = new Goal(6, 0, 0);
+        GuideMap m = new GuideMap(w, BOUNDS, g, 3, Set.of());
+        PlayerSim p = new PlayerSim(w, -0.2, 0, 0.5, 0); // the middle over column -1, the body on column 0
+        for (int k = 0; k < 3; k++) p.tick(io.github.svgbml.minepather.core.physics.Inputs.none(0));
+        assertTrue(p.onGround);
+        List<double[]> r = m.route(p);
+        assertFalse(r.isEmpty());
+        assertEquals(0, r.get(0)[0]);
+        assertEquals(6, r.get(r.size() - 1)[0]);
     }
 
     @Test

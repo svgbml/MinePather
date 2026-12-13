@@ -160,10 +160,11 @@ final class Screens {
             int x = width / 2 - 100, y = 60;
             tip(button("Show a path…", x, y, 200, b -> minecraft.setScreen(new GoTo(this))), "Find the route to a block and draw it. Same as #path");
             tip(button("Checkpoints… (" + driver().checkpoints.size() + ")", x, y + 24, 200, b -> minecraft.setScreen(new Checkpoints(this))), "Points to pass, in order, before the goal. Same as #checkpoint");
-            tip(button("Save chunks around me", x, y + 48, 200, b -> MinePatherClient.run("export chunks " + MinePatherClient.exportRadius)), "Save the loaded chunks for the offline lab. Same as #export chunks");
-            stop = button("Stop route", x, y + 72, 200, b -> MinePatherClient.run("stop"));
-            button("Settings…", x, y + 108, 98, b -> minecraft.setScreen(new Settings(this)));
-            button("Done", x + 102, y + 108, 98, b -> onClose());
+            tip(button("Waypoints…", x, y + 48, 200, b -> minecraft.setScreen(new WaypointList(this))), "Waypoints of Xaero's Minimap and JourneyMap for this world. Same as #waypoints");
+            tip(button("Save chunks around me", x, y + 72, 200, b -> MinePatherClient.run("export chunks " + MinePatherClient.exportRadius)), "Save the loaded chunks for the offline lab. Same as #export chunks");
+            stop = button("Stop route", x, y + 96, 200, b -> MinePatherClient.run("stop"));
+            button("Settings…", x, y + 132, 98, b -> minecraft.setScreen(new Settings(this)));
+            button("Done", x + 102, y + 132, 98, b -> onClose());
             tick();
         }
 
@@ -401,12 +402,68 @@ final class Screens {
         }
     }
 
-    static final class Settings extends Base {
-        private static final int KEYS_Y = 42 + 76, KEY_ROW = 22;
-        private final Map<KeyMapping, Button> keys = new LinkedHashMap<>();
-        /** The key waiting for a new button, like in Minecraft's own Key Binds screen. */
-        private KeyMapping changing;
+    /** The waypoints of Xaero's Minimap and JourneyMap here, a page at a time: pick one, then use it. */
+    static final class WaypointList extends Base {
+        private List<Waypoints.Waypoint> all;
+        private Waypoints.Waypoint picked;
+        private int page;
+        private Button show, add;
 
+        WaypointList(Screen parent) {
+            this(parent, null, 0);
+        }
+
+        private WaypointList(Screen parent, Waypoints.Waypoint picked, int page) {
+            super("Waypoints", "From Xaero's Minimap and JourneyMap, for this world and dimension", parent);
+            this.picked = picked;
+            this.page = page;
+        }
+
+        @Override
+        protected void init() {
+            all = Waypoints.all(minecraft);
+            int rows = Math.max(1, (height - 110) / 22), from = page * rows, x = width / 2 - 100;
+            for (int k = from; k < Math.min(all.size(), from + rows); k++) {
+                Waypoints.Waypoint w = all.get(k);
+                String label = w.name() + "  " + w.x() + " " + (w.y() == null ? "?" : w.y()) + " " + w.z();
+                button(w.equals(picked) ? "> " + label + " <" : label, x, 46 + (k - from) * 22, 200, b -> {
+                    picked = w;
+                    rebuild();
+                });
+            }
+            if (page > 0) button("<", x - 24, 46, 20, b -> {
+                page--;
+                rebuild();
+            });
+            if (from + rows < all.size()) button(">", x + 204, 46, 20, b -> {
+                page++;
+                rebuild();
+            });
+            int l = width / 2 - 202, bottom = height - 27;
+            show = tip(button("Show path", l + 102, bottom, 98, b -> runAndClose("path waypoint " + picked.name())), "Same as #path waypoint");
+            add = tip(button("Add checkpoint", l + 204, bottom, 98, b -> MinePatherClient.run("checkpoint waypoint " + picked.name())),
+                    "Same as #checkpoint waypoint");
+            button("Done", l + 306, bottom, 98, b -> onClose());
+            tick();
+        }
+
+        /** The same screen again, with the new pick or page. */
+        private void rebuild() {
+            minecraft.setScreen(new WaypointList(parent, picked, page));
+        }
+
+        @Override
+        public void tick() {
+            show.active = add.active = picked != null;
+        }
+
+        @Override
+        void draw(Gfx g, int mouseX, int mouseY, float delta) {
+            if (all.isEmpty()) g.centered(font, "No waypoints of Xaero's Minimap or JourneyMap here", width / 2, 60, GREY);
+        }
+    }
+
+    static final class Settings extends Base {
         Settings(Screen parent) {
             super("MinePather Settings", null, parent);
         }
@@ -414,16 +471,70 @@ final class Screens {
         @Override
         protected void init() {
             int l = width / 2 - 155, r = width / 2 + 5, y = 42;
-            tip(toggle(l, y, 150, on -> "Ignore fall damage: " + (on ? "ON" : "OFF"), driver().settings.ignoreFallDamage,
+            PlanSettings s = driver().settings;
+            tip(toggle(l, y, 150, on -> "Ignore fall damage: " + (on ? "ON" : "OFF"), s.ignoreFallDamage,
                     on -> MinePatherClient.run("ignorefall " + on)),
                     "For maps with fall damage turned off: the planner then takes any drop. Same as #ignorefall");
             tip(add(new RadiusSlider(r, y)), "How many chunks around you K and the menu save (1 to 12)");
             tip(toggle(l, y + 24, 150, on -> "Show barriers: " + (on ? "ON" : "OFF"), Barriers.on,
                     on -> MinePatherClient.run("barriers " + on)),
-                    "Marks barriers, light blocks and structure voids near you, as when you hold a barrier. Same as B and #barriers");
-            tip(button("All key binds…", r, y + 24, 150, b -> minecraft.setScreen(keyBinds())), "Minecraft's own Key Binds screen, with every key in the game");
+                    "Draws a red box on the barriers within 64 blocks of you. Same as B and #barriers");
+            tip(button("Keys…", r, y + 24, 150, b -> minecraft.setScreen(new Keys(this))), "MinePather's keys, and Minecraft's own Key Binds screen");
             tip(add(new DifficultySlider(l, y + 48)),
                     "How hard the jumps may be. 10: the fastest route, however hard. Lower: a longer route with easier jumps. Same as #difficulty");
+            tip(add(new IntSlider(l, y + 72, 0, 20, () -> s.maxFallDamagePerJump, v -> s.maxFallDamagePerJump = v,
+                    v -> "Fall damage per drop: " + (v == 0 ? "none" : MinePatherClient.hearts(v)))),
+                    "How much fall damage one drop may cost, in half-hearts, for a shorter route in survival. Same as #falldamage");
+            tip(add(new IntSlider(r, y + 72, 1, 20, () -> s.minHealth, v -> s.minHealth = v,
+                    v -> "Keep health: " + MinePatherClient.hearts(v))),
+                    "Never take a drop that leaves less health than this, in half-hearts. Same as #minhealth");
+            tip(toggle(l, y + 96, 150, on -> "Colour by difficulty: " + (on ? "ON" : "OFF"), PathRender.byDifficulty,
+                    on -> PathRender.byDifficulty = on),
+                    "Colour the route by how hard each jump is: blue for walking, yellow to red for hard jumps");
+            tip(toggle(r, y + 96, 150, on -> "Coach: " + (on ? "ON" : "OFF"), Coach.on, on -> MinePatherClient.run("coach " + on)),
+                    "On a path you run yourself: the keys to press now and a ghost that runs it ahead of you. Same as #coach");
+            tip(button("Toggles…", l, y + 120, 150, b -> minecraft.setScreen(new Toggles(this))),
+                    "Switch what the route may use: doors, gates, trapdoors and kinds of jumps. Same as #toggle");
+            tip(button("Developer tools…", l, height - 27, 150, b -> minecraft.setScreen(new Dev(this))), "Test maps and checks for working on the planner");
+            button("Done", r, height - 27, 150, b -> onClose());
+        }
+
+    }
+
+    /** What the route may use (MinePatherClient.TOGGLES), two to a row. */
+    static final class Toggles extends Base {
+        Toggles(Screen parent) {
+            super("Toggles", "What the route may use", parent);
+        }
+
+        @Override
+        protected void init() {
+            int l = width / 2 - 155, r = width / 2 + 5, y = 42;
+            PlanSettings s = driver().settings;
+            for (int k = 0; k < MinePatherClient.TOGGLES.size(); k++) {
+                MinePatherClient.Toggle t = MinePatherClient.TOGGLES.get(k);
+                tip(toggle(k % 2 == 0 ? l : r, y + k / 2 * 24, 150, on -> t.label() + ": " + (on ? "ON" : "OFF"), t.get().test(s),
+                        on -> MinePatherClient.run("toggle " + t.name() + " " + on)),
+                        "On: the route may " + t.what() + ". Same as #toggle " + t.name());
+            }
+            button("Done", width / 2 - 100, height - 27, 200, b -> onClose());
+        }
+    }
+
+    /** MinePather's keys, changed the way Minecraft's own Key Binds screen does it. */
+    static final class Keys extends Base {
+        private static final int KEYS_Y = 42, KEY_ROW = 22;
+        private final Map<KeyMapping, Button> keys = new LinkedHashMap<>();
+        /** The key waiting for a new button, like in Minecraft's own Key Binds screen. */
+        private KeyMapping changing;
+
+        Keys(Screen parent) {
+            super("MinePather Keys", null, parent);
+        }
+
+        @Override
+        protected void init() {
+            int l = width / 2 - 155, r = width / 2 + 5;
             keys.clear();
             int row = KEYS_Y + 14;
             List<KeyMapping> mine = new java.util.ArrayList<>(List.of(MinePatherClient.menuKey, MinePatherClient.stopKey,
@@ -438,7 +549,7 @@ final class Screens {
                 row += KEY_ROW;
             }
             showKeys();
-            tip(button("Developer tools…", l, height - 27, 150, b -> minecraft.setScreen(new Dev(this))), "Test maps and checks for working on the planner");
+            tip(button("All key binds…", l, height - 27, 150, b -> minecraft.setScreen(keyBinds())), "Minecraft's own Key Binds screen, with every key in the game");
             button("Done", r, height - 27, 150, b -> onClose());
         }
 
@@ -455,7 +566,6 @@ final class Screens {
                 }
             });
         }
-
 
         /** Minecraft's own Key Binds screen. */
         private Screen keyBinds() {
@@ -541,6 +651,37 @@ final class Screens {
         }
     }
 
+    /** A slider over whole numbers min to max that sets a value as it moves. */
+    static final class IntSlider extends AbstractSliderButton {
+        private final int min, max;
+        private final java.util.function.IntConsumer set;
+        private final java.util.function.IntFunction<String> label;
+
+        IntSlider(int x, int y, int min, int max, java.util.function.IntSupplier get, java.util.function.IntConsumer set,
+                  java.util.function.IntFunction<String> label) {
+            super(x, y, 150, 20, Compat.text(""), (get.getAsInt() - min) / (double) (max - min));
+            this.min = min;
+            this.max = max;
+            this.set = set;
+            this.label = label;
+            updateMessage();
+        }
+
+        private int number() {
+            return min + (int) Math.round(value * (max - min));
+        }
+
+        @Override
+        protected void updateMessage() {
+            setMessage(Compat.text(label.apply(number())));
+        }
+
+        @Override
+        protected void applyValue() {
+            set.accept(number());
+        }
+    }
+
     static final class RadiusSlider extends AbstractSliderButton {
         RadiusSlider(int x, int y) {
             super(x, y, 150, 20, Compat.text(""), (MinePatherClient.exportRadius - 1) / 11.0);
@@ -575,29 +716,60 @@ final class Screens {
         }
     }
 
-    /** Top-left status lines while a route runs, like the F3 screen. Nothing here can be clicked: stop with the key or #stop. */
+    /**
+     * Top-left status lines while a route runs, like the F3 screen, and under them the run's messages for a few
+     * seconds each (see Messages), so a result stays readable after the run ends. Nothing here can be clicked: stop
+     * with the key or #stop.
+     */
     static void hud(Gfx g) {
         Minecraft mc = Minecraft.getInstance();
         Driver d = driver();
-        if (!(d.active() || d.previewRunning()) || mc.options.hideGui || Compat.debugShown(mc)) return;
+        boolean running = d.active() || d.previewRunning();
+        if (mc.options.hideGui || Compat.debugShown(mc)) return;
+        List<Messages.Line> said = Messages.live();
+        if (!running && said.isEmpty()) return;
         Font f = mc.font;
         int y = 4;
         String stop = MinePatherClient.stopKey.getTranslatedKeyMessage().getString() + " or #stop to stop";
         if (d.previewRunning()) {
             y = line(g, f, "MinePather: finding the " + d.title(), WHITE, y);
             y = line(g, f, "Trying it out in the physics; you won't move", YELLOW, y);
-            line(g, f, stop, GREY, y);
-            return;
+            y = line(g, f, stop, GREY, y);
+        } else if (running) {
+            y = line(g, f, "MinePather: " + d.title(), WHITE, y);
+            y = line(g, f, d.waiting() ? "Planning…" : "Running", YELLOW, d.usedMemory() ? " · used memory" : "", GREY, y);
+            y = line(g, f, d.legs() > 1 ? "Leg " + d.leg() + " of " + d.legs() + ": to " + d.target() : "To " + d.target(), WHITE, y);
+            y = line(g, f, String.format(Locale.ROOT, "%.1f s · %s", d.seconds(), stop), GREY, y);
+        } else y = line(g, f, "MinePather", WHITE, y);
+        for (Messages.Line l : said) y = wrapped(g, f, l.text(), l.color(), y);
+    }
+
+    /** Widest a message line gets before it wraps, in GUI pixels. */
+    private static final int WRAP = 300;
+
+    /** A line broken at spaces to at most {@link #WRAP} wide. */
+    private static int wrapped(Gfx g, Font f, String s, int color, int y) {
+        StringBuilder cur = new StringBuilder();
+        for (String word : s.split(" ")) {
+            if (cur.length() > 0 && f.width(cur + " " + word) > WRAP) {
+                y = line(g, f, cur.toString(), color, y);
+                cur.setLength(0);
+            }
+            if (cur.length() > 0) cur.append(' ');
+            cur.append(word);
         }
-        y = line(g, f, "MinePather: " + d.title(), WHITE, y);
-        y = line(g, f, d.waiting() ? "Planning…" : "Running", YELLOW, y);
-        y = line(g, f, d.legs() > 1 ? "Leg " + d.leg() + " of " + d.legs() + ": to " + d.target() : "To " + d.target(), WHITE, y);
-        line(g, f, String.format(Locale.ROOT, "%.1f s · %s", d.seconds(), stop), GREY, y);
+        return line(g, f, cur.toString(), color, y);
     }
 
     private static int line(Gfx g, Font f, String s, int color, int y) {
-        g.fill(2, y - 1, 6 + f.width(s), y + 9, 0x90000000);
+        return line(g, f, s, color, "", color, y);
+    }
+
+    /** A line with a tag after it in another colour. */
+    private static int line(Gfx g, Font f, String s, int color, String tag, int tagColor, int y) {
+        g.fill(2, y - 1, 6 + f.width(s + tag), y + 9, 0x90000000);
         g.text(f, s, 4, y, color);
+        if (!tag.isEmpty()) g.text(f, tag, 4 + f.width(s), y, tagColor);
         return y + 10;
     }
 }

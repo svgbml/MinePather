@@ -49,11 +49,11 @@ public final class Blocks {
             "twisting_vines_plant", "weeping_vines", "weeping_vines_plant", "cave_vines", "cave_vines_plant");
     public static final Set<String> WATER_BLOCKS = Set.of("water", "bubble_column", "kelp", "kelp_plant",
             "seagrass", "tall_seagrass");
-    /** Blocks that hurt you while you're inside them. */
+    /** Blocks that hurt you while your body overlaps their cell (a campfire only while lit). */
     public static final Set<String> HAZARD_INSIDE = Set.of("lava", "fire", "soul_fire", "cactus",
-            "sweet_berry_bush", "wither_rose");
-    /** Blocks that hurt you while you stand on them (unless sneaking for magma). */
-    public static final Set<String> HAZARD_STEP = Set.of("magma_block", "campfire", "soul_campfire");
+            "sweet_berry_bush", "wither_rose", "campfire", "soul_campfire");
+    /** Blocks that hurt you while you stand on them (unless sneaking). */
+    public static final Set<String> HAZARD_STEP = Set.of("magma_block");
 
     private static final Set<String> NO_COLLISION = Set.of(
             "lava", "light", "structure_void", "fire", "soul_fire", "short_grass", "grass", "tall_grass",
@@ -63,12 +63,13 @@ public final class Blocks {
             "potatoes", "beetroots", "nether_wart", "melon_stem", "pumpkin_stem", "attached_melon_stem",
             "attached_pumpkin_stem", "cobweb", "sweet_berry_bush", "glow_lichen", "sculk_vein",
             "hanging_roots", "spore_blossom", "nether_sprouts", "lever", "tripwire", "tripwire_hook",
-            "redstone_wire", "nether_portal", "end_portal", "end_gateway", "small_dripleaf",
+            // by name: mangrove_roots and muddy_mangrove_roots are full blocks
+            "crimson_roots", "warped_roots", "redstone_wire", "nether_portal", "end_portal", "end_gateway", "small_dripleaf",
             "big_dripleaf_stem", "mangrove_propagule", "frogspawn", "torch", "soul_torch", "redstone_torch",
             "rail", "powered_rail", "detector_rail", "activator_rail", "vine", "twisting_vines",
             "twisting_vines_plant", "weeping_vines", "weeping_vines_plant", "cave_vines", "cave_vines_plant");
     private static final String[] NO_COLLISION_SUFFIX = {"_sapling", "_sign", "_banner", "_button",
-            "_pressure_plate", "_torch", "_tulip", "_mushroom", "_fungus", "_roots", "_coral", "_coral_fan"};
+            "_pressure_plate", "_torch", "_tulip", "_mushroom", "_fungus", "_coral", "_coral_fan"};
     private static final Set<String> NO_CONNECT = Set.of("barrier", "carved_pumpkin", "jack_o_lantern", "melon", "pumpkin");
 
     public static boolean noCollision(String n) {
@@ -384,8 +385,9 @@ public final class Blocks {
         }
         if (n.equals("scaffolding")) {
             if (ctx != null && ctx.bottom() > y + 1 - 1.0E-5F && !ctx.descending()) return SCAFFOLD_STABLE;
+            // ScaffoldingBlock: the bottom plate is there for anyone above the block's base (isAbove BELOW_BLOCK)
             if (ctx != null && !st.prop("distance", "0").equals("0") && "true".equals(p.get("bottom"))
-                    && ctx.bottom() > y + 2.0 / 16 - 1.0E-5F) return List.of(px(0, 0, 0, 16, 2, 16));
+                    && ctx.bottom() > y - 1.0E-5F) return List.of(px(0, 0, 0, 16, 2, 16));
             return EMPTY;
         }
         if (n.equals("big_dripleaf")) {

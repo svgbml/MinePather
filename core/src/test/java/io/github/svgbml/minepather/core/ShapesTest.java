@@ -10,7 +10,9 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static io.github.svgbml.minepather.core.physics.Box.px;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -90,5 +92,16 @@ class ShapesTest {
         check("flower_pot", px(5, 0, 5, 11, 6, 11));
         check("white_carpet", px(0, 0, 0, 16, 1, 16));
         check("candle[candles=1]", px(7, 0, 7, 9, 6, 9));
+    }
+
+    @Test
+    void badSpecsFailWhenParsedNamingTheSpec() {
+        for (String spec : new String[]{"stone[foo]", "stone[=x]", "stone[facing=north", "stone]", "[a=b]", "",
+                "snow[layers=x]", "snow[layers=9]", "cake[bites=-1]", "composter[level=99999999999]"}) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> BlockState.parse(spec), spec);
+            assertTrue(e.getMessage().contains("\"" + spec + "\""), e.getMessage());
+        }
+        assertEquals("8", BlockState.parse("snow[layers=8]").prop("layers", ""));
+        assertEquals("stone", BlockState.parse(" stone[] ").name);
     }
 }

@@ -3,7 +3,7 @@
 	"id": "minepather",
 	"version": "${version}",
 	"name": "MinePather",
-	"description": "Finds parkour routes where no visible path exists and runs them with normal player inputs.",
+	"description": "Finds parkour routes where no visible path exists and draws them, so you can run them yourself.",
 	"authors": ["svgbml"],
 	"contact": {
 		"sources": "https://github.com/svgbml/MinePather"

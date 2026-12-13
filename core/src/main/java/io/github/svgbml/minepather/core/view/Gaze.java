@@ -5,15 +5,21 @@ import java.util.List;
 /**
  * Where the camera looks while a goto runs. The keys need an exact yaw every tick, often jumping by tens of degrees;
  * the camera instead looks at the planned path a moment ahead, like a player watching where they're going, and turns
- * toward it at a speed that builds up and dies down rather than snapping. Pitch follows the same point, so it looks
- * down at the next landing and up a ladder. The yaw is never wrapped: the game draws the frames between two ticks by
+ * toward it at a speed that builds up and dies down rather than snapping. Pitch goes by the floors rather than the
+ * path itself: from the floor under the player to the floor at that point, each the lowest the path gets within a
+ * jump's length of time, so sprint jumping over flat ground leaves it still, as a player's would, while a ladder or a
+ * long drop still turns it, slowly. Changes of a few degrees leave it where it is. The yaw is never wrapped: the game draws the frames between two ticks by
  * blending their raw yaw values, and a step from 179 to -179 would spin the view the long way round.
  */
 public final class Gaze {
     /** Ticks ahead on the planned path the camera looks at (0.6 s: about 3.4 blocks at a sprint). */
     public static final int LOOK_AHEAD = 12;
     /** Fastest turn in degrees per tick, and how much that speed may change per tick. */
-    public static final float MAX_YAW_SPEED = 14, YAW_ACCEL = 2.5f, MAX_PITCH_SPEED = 7, PITCH_ACCEL = 1.5f;
+    public static final float MAX_YAW_SPEED = 14, YAW_ACCEL = 2.5f, MAX_PITCH_SPEED = 3, PITCH_ACCEL = 0.5f;
+    /** A new pitch to aim at closer than this (degrees) to the last leaves the aim where it was. */
+    public static final float PITCH_DEAD = 6;
+    /** Ticks of path either side of a point whose lowest height counts as the floor there (a sprint jump takes 12). */
+    public static final int FLOOR_WINDOW = 6;
     /** Furthest the camera looks down and up, in degrees. */
     public static final float MAX_DOWN = 50, MAX_UP = -40;
     /** Closer than this (blocks) a point ahead says little about direction: keep the last one. */
@@ -41,13 +47,38 @@ public final class Gaze {
      * little side step swings the view.
      */
     public static double[] lookPoint(List<double[]> path, int now) {
+        return path.get(lookIndex(path, now));
+    }
+
+    /** Where {@link #lookPoint} looks: the index of that point on the path. */
+    public static int lookIndex(List<double[]> path, int now) {
         double[] from = path.get(Math.min(now, path.size() - 1));
         int last = Math.min(now + MAX_LOOK_AHEAD, path.size() - 1);
         for (int i = now + 1; i <= last; i++) {
             double[] q = path.get(i);
-            if (Math.hypot(q[0] - from[0], q[2] - from[2]) >= LOOK_DISTANCE) return q;
+            if (Math.hypot(q[0] - from[0], q[2] - from[2]) >= LOOK_DISTANCE) return i;
         }
-        return path.get(last);
+        return last;
+    }
+
+    /** The floor at point i of the path: the lowest the feet get within {@link #FLOOR_WINDOW} ticks of it. */
+    public static double floorAt(List<double[]> path, int i) {
+        double lo = Double.POSITIVE_INFINITY;
+        for (int k = Math.max(0, i - FLOOR_WINDOW); k <= Math.min(path.size() - 1, i + FLOOR_WINDOW); k++) lo = Math.min(lo, path.get(k)[1]);
+        return lo;
+    }
+
+    /**
+     * Aims along the planned path from the player at (x, z), at tick {@code now} of it, eyes {@code eyeHeight} above the
+     * feet: yaw at the point {@link #lookPoint} gives, pitch from the floor here to the floor there.
+     */
+    public void follow(double x, double z, double eyeHeight, List<double[]> path, int now) {
+        int i = lookIndex(path, now);
+        double[] at = path.get(i);
+        double dx = at[0] - x, dz = at[2] - z, hd = Math.sqrt(dx * dx + dz * dz);
+        if (hd >= MIN_DISTANCE) targetYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float p = pitchTo(floorAt(path, Math.min(now, path.size() - 1)) + eyeHeight, floorAt(path, i), hd);
+        if (Math.abs(p - targetPitch) >= PITCH_DEAD) targetPitch = p;
     }
 
     /** Aims at a point from the eye; a point almost straight above or below keeps the yaw it had. */

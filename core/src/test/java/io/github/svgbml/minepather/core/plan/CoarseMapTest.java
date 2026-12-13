@@ -166,4 +166,59 @@ class CoarseMapTest {
             assertTrue(box[k + 3] >= around[k + 3]);
         }
     }
+
+    /** A room with a roof (a hole in it, or none), on ground going on round it; the goal inside, the player on the roof. */
+    static World roofedRoom(boolean hole) {
+        World w = new World().fill(-20, 0, -20, 20, 0, 20, "stone");
+        w.fill(-4, 1, -4, 4, 4, 4, "stone");    // walls and roof: the room is 1..3 high inside, the roof's top at 5
+        w.fill(-3, 1, -3, 3, 3, 3, "air");
+        if (hole) w.set(0, 4, 0, "air");
+        return w;
+    }
+
+    @Test
+    void noFallThroughARoof() {
+        Goal g = new Goal(2, 1, 2);
+        World shut = roofedRoom(false), open = roofedRoom(true);
+        PlayerSim p = at(shut, -2.5, 5, -2.5);
+        assertFalse(new CoarseMap(shut, shut.bounds(), g, 10, p).reachesGoal(p));
+        p.world = open;
+        assertTrue(new CoarseMap(open, open.bounds(), g, 10, p).reachesGoal(p), "in through the hole");
+    }
+
+    @Test
+    void noWayOutThoughtOfForAPlayerHighInTheAir() {
+        // in the air over open ground (no floor within 2.5 under the feet): not cut off, just not on the map
+        World w = new World().fill(-20, 0, -20, 20, 0, 20, "stone");
+        PlayerSim p = at(w, 0.5, 8, 0.5);
+        CoarseMap c = new CoarseMap(w, w.bounds(), new Goal(5, 1, 5), 3, p);
+        assertFalse(c.viaEdges());
+        assertTrue(c.reachesGoal(at(w, 0.5, 1, 0.5)));
+    }
+
+    @Test
+    void theTopOfALadderIsNoFloor() {
+        // a ladder up the side of a 3-high wall: you climb its thin top, you don't stand on it
+        World w = new World().fill(-5, 0, -5, 5, 0, 5, "stone");
+        w.fill(-5, 1, 1, 5, 3, 5, "stone");
+        w.fill(0, 1, 0, 0, 3, 0, "ladder[facing=north]");
+        PlayerSim p = at(w, 0.5, 4, 0.5);
+        CoarseMap c = new CoarseMap(w, w.bounds(), new Goal(0, 4, 3), 3, p);
+        List<double[]> route = c.route(p, 1000);
+        assertFalse(route.isEmpty());
+        assertEquals(3, route.get(0)[1], 1e-6, "on the ladder's top block, not on it");
+        assertTrue(c.reachesGoal(p));
+    }
+
+    @Test
+    void jumpBoostReachesHigherSteps() {
+        // a terrace two blocks up: out of a plain jump's reach, in Jump Boost II's
+        World w = new World().fill(-10, 0, -10, 10, 0, 10, "stone");
+        w.fill(3, 1, -10, 10, 2, 10, "stone");
+        Goal g = new Goal(6, 3, 0);
+        PlayerSim p = at(w, 0.5, 1, 0.5);
+        assertFalse(new CoarseMap(w, w.bounds(), g, 3, p).reachesGoal(p));
+        p.jumpBoost = 2;
+        assertTrue(new CoarseMap(w, w.bounds(), g, 3, p).reachesGoal(p));
+    }
 }

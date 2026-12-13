@@ -2,10 +2,14 @@ package io.github.svgbml.minepather.core;
 
 import io.github.svgbml.minepather.core.physics.Inputs;
 import io.github.svgbml.minepather.core.physics.PlayerSim;
+import io.github.svgbml.minepather.core.world.BlockState;
+import io.github.svgbml.minepather.core.world.Blocks;
+import io.github.svgbml.minepather.core.world.Ctx;
 import io.github.svgbml.minepather.core.world.World;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Known vanilla numbers (minecraft.wiki, parkour community). */
@@ -73,6 +77,80 @@ class PhysicsTest {
         PlayerSim q = new PlayerSim(w, 0.5, 0, 0.5, 0);
         run(q, Inputs.walk(0), 20);
         assertTrue(q.hazard);
+    }
+
+    @Test
+    void slowFallingLandsWithoutDamage() {
+        PlayerSim p = new PlayerSim(flat(), 0.5, 30, 0.5, 0);
+        p.slowFalling = true;
+        for (int i = 0; i < 2000 && !p.onGround; i++) p.tick(Inputs.none(0));
+        assertTrue(p.onGround);
+        assertEquals(0, p.totalFallDamage);
+    }
+
+    @Test
+    void slownessStopsYouButNeverTurnsYouRound() {
+        for (int level : new int[]{7, 10, 256}) {
+            PlayerSim p = new PlayerSim(flat(), 0.5, 0, 0.5, 0);
+            p.slowness = level;
+            run(p, Inputs.walk(0), 20);
+            assertEquals(0.5, p.z, 1e-9, "slowness " + level);
+        }
+    }
+
+    @Test
+    void litCampfireHurtsAnyBodyOverItsBlock() {
+        // standing on a slab beside the campfire, hanging over its block but not on it
+        for (String lit : new String[]{"true", "false"}) {
+            World w = flat().set(-1, 0, 0, "stone_slab").set(0, 0, 0, "campfire[lit=" + lit + "]");
+            PlayerSim p = new PlayerSim(w, -0.2, 0.5, 0.5, 0);
+            run(p, Inputs.none(0), 5);
+            assertEquals(0.5, p.y, 1e-9);
+            assertEquals(lit.equals("true"), p.hazard, "lit=" + lit);
+        }
+    }
+
+    @Test
+    void underWaterIsOneTickBehindTheEye() {
+        World w = flat().fill(-2, 0, -2, 2, 3, 2, "water");
+        PlayerSim p = new PlayerSim(w, 0.5, 5, 0.5, 0);
+        int eye = -1, under = -1;
+        for (int t = 1; t <= 400 && under < 0; t++) {
+            p.tick(Inputs.none(0));
+            if (eye < 0 && p.eyeInWater) eye = t;
+            if (p.underWater) under = t;
+        }
+        assertTrue(eye > 0);
+        assertEquals(eye + 1, under);
+    }
+
+    @Test
+    void lavaIsNoticedAtTheStartOfTheNextTick() {
+        // checkFallDamage looks at water again mid-move, not lava: in lava means where the tick started
+        World w = flat().fill(-2, 0, -2, 2, 0, 2, "lava");
+        double top = w.fluidHeight(0, 0, 0, "lava");
+        PlayerSim p = new PlayerSim(w, 0.5, 1.5, 0.5, 0);
+        double before = p.y;
+        for (int t = 0; t < 40 && !p.inLava; t++) {
+            before = p.y;
+            p.tick(Inputs.none(0));
+        }
+        assertTrue(p.inLava);
+        assertTrue(before + 0.001 <= top, "the tick began above the lava, at " + before);
+    }
+
+    @Test
+    void hangingScaffoldingHasItsBottomForAnyoneAboveItsBase() {
+        BlockState st = BlockState.parse("scaffolding[distance=1,bottom=true]");
+        assertFalse(Blocks.collision(new World(), 0, 0, 0, st, new Ctx(0.05, false, 0)).isEmpty());
+        assertFalse(Blocks.collision(new World(), 0, 0, 0, st, new Ctx(0, false, 0)).isEmpty());
+        assertTrue(Blocks.collision(new World(), 0, 0, 0, st, new Ctx(-0.5, false, 0)).isEmpty());
+    }
+
+    @Test
+    void onlyThePlantRootsArePassable() {
+        for (String n : new String[]{"crimson_roots", "warped_roots", "hanging_roots"}) assertTrue(Blocks.noCollision(n), n);
+        for (String n : new String[]{"mangrove_roots", "muddy_mangrove_roots"}) assertFalse(Blocks.noCollision(n), n);
     }
 
     @Test

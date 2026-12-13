@@ -66,4 +66,57 @@ class GazeTest {
         assertTrue(Gaze.pitchTo(64 + 1.62, 70, 1) < 0);    // a ladder going up: look up
         assertEquals(Gaze.MAX_DOWN, Gaze.pitchTo(100, 60, 1), 1e-4);
     }
+
+    /** Sprint jumps one after another over flat ground at height 64: 12 ticks in the air, a tick on the ground. */
+    static List<double[]> jumps(int ticks) {
+        List<double[]> path = new ArrayList<>();
+        double y = 64, vy = 0;
+        for (int t = 0; t < ticks; t++) {
+            if (y <= 64) {
+                y = 64;
+                vy = 0.42;
+            }
+            y += vy;
+            vy = (vy - 0.08) * 0.98;
+            path.add(new double[]{0, Math.max(64, y), t * 0.32});
+        }
+        return path;
+    }
+
+    @Test
+    void sprintJumpingOverFlatGroundLeavesThePitchStill() {
+        List<double[]> path = jumps(200);
+        Gaze g = new Gaze(0, 0);
+        float lo = Float.POSITIVE_INFINITY, hi = Float.NEGATIVE_INFINITY;
+        float plo = Float.POSITIVE_INFINITY, phi = Float.NEGATIVE_INFINITY;
+        Gaze old = new Gaze(0, 0);
+        for (int t = 0; t < 150; t++) {
+            double[] at = path.get(t);
+            g.follow(at[0], at[2], 1.62, path, t);
+            g.step();
+            old.aim(at[0], at[1] + 1.62, at[2], Gaze.lookPoint(path, t)); // looking from the eye, as it was
+            old.step();
+            if (t < 60) continue; // settled
+            lo = Math.min(lo, g.pitch);
+            hi = Math.max(hi, g.pitch);
+            plo = Math.min(plo, old.pitch);
+            phi = Math.max(phi, old.pitch);
+        }
+        assertTrue(hi - lo < 0.5, "pitch moves " + (hi - lo) + " degrees");
+        assertTrue(phi - plo > 5, "the eye's own bobbing moved it " + (phi - plo) + " degrees: this test tests nothing");
+        assertTrue(lo > 15, "looks down at the floor ahead: " + lo);
+    }
+
+    @Test
+    void aClimbStillTurnsThePitchUp() {
+        List<double[]> path = new ArrayList<>();
+        for (int t = 0; t < 120; t++) path.add(new double[]{0, 64 + Math.max(0, t - 10) * 0.12, Math.min(t, 10) * 0.1});
+        Gaze g = new Gaze(0, 25);
+        for (int t = 0; t < 80; t++) {
+            double[] at = path.get(t);
+            g.follow(at[0], at[2], 1.62, path, t);
+            g.step();
+        }
+        assertTrue(g.pitch < 0, "looks up the ladder: " + g.pitch);
+    }
 }

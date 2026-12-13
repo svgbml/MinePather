@@ -152,6 +152,9 @@ class PlannerTest {
     @Test
     void crossesWater() {
         World w = ground(20).fill(-20, -3, 4, 20, -1, 10, "water").fill(-20, -4, 4, 20, -4, 10, "stone");
-        assertTrue(solve("water", w, 0.5, 0, 0.5, new Goal(0, 0, 14)).complete());
+        // about 7000 nodes, close to the 2 s budget on a slow CI runner: count CPU time, as the lab does
+        PlanSettings s = new PlanSettings();
+        s.cpuTimeBudget = true;
+        assertTrue(solve("water", w, 0.5, 0, 0.5, new Goal(0, 0, 14), s).complete());
     }
 }

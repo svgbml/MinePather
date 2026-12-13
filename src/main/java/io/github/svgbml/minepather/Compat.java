@@ -49,6 +49,15 @@ final class Compat {
         *///?}
     }
 
+    /** The dimension's id, like minecraft:overworld or minecraft:the_nether. */
+    static String dimension(Level level) {
+        //? if >=1.21.11 {
+        /*return level.dimension().identifier().toString();
+        *///?} else {
+        return level.dimension().location().toString();
+        //?}
+    }
+
     /** Highest block y of the world (a block can be there). */
     static int maxY(Level level) {
         //? if >=1.21.2 {
@@ -119,7 +128,7 @@ final class Compat {
         //?}
     }
 
-    /** The player's effect by its id (speed, slowness, jump_boost, slow_falling, blindness), or null. */
+    /** The player's effect by its id (speed, slowness, jump_boost, slow_falling, levitation, blindness), or null. */
     static MobEffectInstance effect(LocalPlayer p, String id) {
         //? if >=1.21.5 {
         /*var e = switch (id) {
@@ -127,6 +136,7 @@ final class Compat {
             case "slowness" -> MobEffects.SLOWNESS;
             case "jump_boost" -> MobEffects.JUMP_BOOST;
             case "slow_falling" -> MobEffects.SLOW_FALLING;
+            case "levitation" -> MobEffects.LEVITATION;
             default -> MobEffects.BLINDNESS;
         };
         *///?} else {
@@ -135,6 +145,7 @@ final class Compat {
             case "slowness" -> MobEffects.MOVEMENT_SLOWDOWN;
             case "jump_boost" -> MobEffects.JUMP;
             case "slow_falling" -> MobEffects.SLOW_FALLING;
+            case "levitation" -> MobEffects.LEVITATION;
             default -> MobEffects.BLINDNESS;
         };
         //?}

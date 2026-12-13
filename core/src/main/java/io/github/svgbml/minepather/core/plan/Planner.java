@@ -32,8 +32,9 @@ public final class Planner {
      * With edgeJump the player runs with {@code rest} and jumps on the last tick they still stand (one tick ahead they
      * would be off the edge), then holds {@code rest} until landing: the latest possible take-off, as parkour players do.
      */
+    /** A {@code script} is played as it is: a move worked out tick by tick beforehand ({@link #edgeHops}). */
     private record Move(Inputs first, Inputs rest, int minTicks, int maxTicks, boolean untilLanded, double tickPenalty,
-                        int turnAt, double[] target, boolean edgeJump) {
+                        int turnAt, double[] target, boolean edgeJump, List<Inputs> script) {
         Move(Inputs first, Inputs rest, int minTicks, int maxTicks, boolean untilLanded, double tickPenalty) {
             this(first, rest, minTicks, maxTicks, untilLanded, tickPenalty, 0, null, false);
         }
@@ -41,6 +42,15 @@ public final class Planner {
         Move(Inputs first, Inputs rest, int minTicks, int maxTicks, boolean untilLanded, double tickPenalty, int turnAt,
              double[] target) {
             this(first, rest, minTicks, maxTicks, untilLanded, tickPenalty, turnAt, target, false);
+        }
+
+        Move(Inputs first, Inputs rest, int minTicks, int maxTicks, boolean untilLanded, double tickPenalty, int turnAt,
+             double[] target, boolean edgeJump) {
+            this(first, rest, minTicks, maxTicks, untilLanded, tickPenalty, turnAt, target, edgeJump, null);
+        }
+
+        static Move script(List<Inputs> steps) {
+            return new Move(steps.get(0), steps.get(0), steps.size(), steps.size(), true, 0, 0, null, false, steps);
         }
     }
 
@@ -54,8 +64,15 @@ public final class Planner {
         /** g: the cost so far, with what hard jumps cost ({@link Hardness}); t: the same without that. */
         final double g, t, h;
         final boolean atGoal;
+        /** In the goal block, but no way to come to a stop there from here (see {@link #stopTail}). */
+        boolean unstopped;
+        /** The body hasn't yet left the hazard the plan started in (see apply). */
+        final boolean escaping;
+        /** Height of the last floor on the way here, and the node that landed after the last drop too high to jump back up (or null). */
+        final double floorY;
+        final Node drop;
 
-        Node(PlayerSim p, Node parent, List<Inputs> steps, double g, double t, double h, boolean atGoal) {
+        Node(PlayerSim p, Node parent, List<Inputs> steps, double g, double t, double h, boolean atGoal, boolean escaping) {
             this.p = p;
             this.parent = parent;
             this.steps = steps;
@@ -63,6 +80,10 @@ public final class Planner {
             this.t = t;
             this.h = h;
             this.atGoal = atGoal;
+            this.escaping = escaping;
+            boolean stands = stands(p);
+            floorY = parent == null || stands ? p.y : parent.floorY;
+            drop = parent != null && stands && p.y < parent.floorY - DROP ? this : parent == null ? null : parent.drop;
         }
     }
 
@@ -87,9 +108,11 @@ public final class Planner {
 
     public Plan plan(PlayerSim start) {
         long t0 = now();
+        // the bans as they are now: the game thread may add one (DeadEnds.retry) while this runs
+        java.util.Set<DeadEnds.Step> dead = java.util.Set.copyOf(s.deadEnds);
         guide = s.guides != null
-                ? s.guides.get(world, bounds, goal, s.maxSafeDrop(health), s.deadEnds, start.jumpBoost, start.speedEffect, s.coarse, s.hardnessCost())
-                : new GuideMap(world, bounds, goal, s.maxSafeDrop(health), s.deadEnds, start.jumpBoost, start.speedEffect, s.coarse, s.hardnessCost());
+                ? s.guides.get(world, bounds, goal, s.maxSafeDrop(health), dead, JumpProfile.of(start), s.coarse, s.hardnessCost(), s.avoidHazards, s.memory, neos(), s.allowAirTurns)
+                : new GuideMap(world, bounds, goal, s.maxSafeDrop(health), dead, JumpProfile.of(start), s.coarse, s.hardnessCost(), s.avoidHazards, s.memory, neos(), s.allowAirTurns);
         double h0 = guide.h(start, goal);
         if (h0 == Double.POSITIVE_INFINITY) {
             return Plan.failed("no route: nothing connects to the goal", 0, now() - t0);
@@ -101,41 +124,52 @@ public final class Planner {
         // stays if it beats either. By cost alone, an easy state there that leads nowhere would crowd out the hard one
         // a course needs (a run of neos)
         Map<Long, double[]> best = new HashMap<>();
-        Node root = new Node(start.copy(), null, List.of(), 0, 0, h0, goal.reached(start));
+        Node root = new Node(start.copy(), null, List.of(), 0, 0, h0, goal.reached(start), inHazard(start));
         if (root.atGoal) return build(start, root, true, "already there", 0, t0);
         open.add(root);
         best.put(cell(root.p), new double[]{0, 0});
         Node closest = root;
+        // a way into the goal block that can't stop there: taken only if no way that can turns up a while later
+        Node fallback = null;
+        long fallbackUntil = Long.MAX_VALUE;
         int expanded = 0;
+        floors = new int[bounds[4] - bounds[1] + 80];
 
         while (!open.isEmpty()) {
-            if ((expanded & 15) == 0 && (now() > deadline || cancelled)) break;
+            if ((expanded & 15) == 0 && (now() > Math.min(deadline, fallbackUntil) || cancelled)) break;
             Node n = open.poll();
             double[] known = best.get(cell(n.p));
             if (known != null && known[0] < n.g && known[1] < n.t) continue;
             if (n.atGoal) return build(start, n, true, "found", expanded, t0);
+            if (n.unstopped && fallback == null) {
+                fallback = n;
+                fallbackUntil = now() + s.timeBudgetMs / 4;
+            }
             // a map's trigger ends the plan: the next one is made from where it puts you (in an area around there),
             // with the effects it gave
             if (n.p.triggered != start.triggered)
                 return build(start, n, false, Math.hypot(n.p.x - n.parent.p.x, n.p.z - n.parent.p.z) + Math.abs(n.p.y - n.parent.p.y) > 8
                         ? "teleported" : "effects changed", expanded, t0);
             if (n != root && guide.atExit(n.p, goal)) return build(start, n, false, "partial (edge of the searched area)", expanded, t0);
+            // where the guide's way ends near a goal nothing connects to: as near as it knows how to get. A search
+            // that starts at such an end goes on, for a way the guide doesn't know
+            if (n.h < root.h && guide.atNearEnd(n.p)) return build(start, n, false, "partial (near a goal nothing connects to)", expanded, t0);
             expanded++;
+            floors[floorSlot(n.floorY)]++;
             if (n.h < closest.h && (n.p.onGround || n.p.inWater) && canStop(n)) closest = n;
-            for (Move m : moves(n.p)) {
+            for (Move m : moves(n.p, n.steps.isEmpty() ? null : n.steps.get(n.steps.size() - 1))) {
                 Node c = apply(n, m);
-                if (c == null) continue;
-                long key = cell(c.p);
-                double[] prev = best.get(key);
-                if (prev == null) best.put(key, new double[]{c.g, c.t});
-                else if (prev[0] <= c.g && prev[1] <= c.t) continue;
-                else {
-                    prev[0] = Math.min(prev[0], c.g);
-                    prev[1] = Math.min(prev[1], c.t);
-                }
-                open.add(c);
+                if (c == null || !offer(c, open, best)) continue;
+                // an edge hop lands off the edge: only a jump on the very next tick (a jump jam) is worth anything
+                // there, and the guide rates the spot no better than the run-up, so its jumps are tried at once
+                if (m.script() != null)
+                    for (Move j : moves(c.p, null)) {
+                        Node d = apply(c, j);
+                        if (d != null) offer(d, open, best);
+                    }
             }
         }
+        if (fallback != null) return build(start, fallback, true, "found (can't stop in the goal block)", expanded, t0);
         boolean timedOut = now() > deadline;
         if (closest == root) {
             // where the guide only leads near a goal nothing connects to, and the player is already as near as
@@ -145,7 +179,57 @@ public final class Planner {
             return Plan.failed(timedOut ? "no progress within the time limit" : "no route found", expanded,
                     now() - t0, guide.firstStep(start));
         }
+        Plan held = heldBack(start, closest, expanded, t0);
+        if (held != null) return held;
         return build(start, closest, false, timedOut ? "partial (time limit)" : "partial (closest reachable)", expanded, t0);
+    }
+
+    /** Nodes expanded per floor height (the floor they last stood on, a slot per block from below the bounds). */
+    private int[] floors;
+
+    private int floorSlot(double y) {
+        return (int) Math.max(0, Math.min(floors.length - 1, Math.floor(y) - bounds[1] + 9));
+    }
+
+    /** A fall higher than this can't be jumped back up (a jump rises 1.25 blocks). */
+    static final double DROP = 1.3;
+    /** Nodes the search must have spent below the floor a drop starts from before {@link #heldBack} judges it. */
+    static final int HOLD_NODES = 300;
+
+    /**
+     * No fall without a way out: a partial plan that ends below a drop the player can't climb back up, where the
+     * search spent a good part of its time (a third) without getting any further, may end in a pit whose only way
+     * out is a jump the search can't make (a mineshaft under a cave floor with a sprint jump over lava as its exit).
+     * Then it stops before the drop instead, and names the guide's way out of the pit as the step it was stuck on, so
+     * DeadEnds bans it and the next plan goes round. Null when the plan can end where it does.
+     */
+    private Plan heldBack(PlayerSim start, Node end, int expanded, long t0) {
+        Node d = end.drop;
+        if (d == null) return null;
+        int below = 0;
+        for (int k = 0; k < floorSlot(d.parent.floorY - DROP); k++) below += floors[k];
+        if (below < HOLD_NODES || below * 3 < expanded) return null;
+        DeadEnds.Step exit = guide.pitExit(d.parent.p, d.p);
+        if (exit == null) return null;
+        // the last spot before the drop where the player can stop; none but the start: no hold-back, or no progress
+        for (Node n = d.parent; n != null && n.parent != null; n = n.parent)
+            if (n.p.onGround && canStop(n))
+                return build(start, n, false, "partial (held back from a pit: can't make " + exit + ")", expanded, t0, exit);
+        return null;
+    }
+
+    /** Adds c to the open list unless a state in its merge cell already got there cheaper both ways. */
+    private boolean offer(Node c, PriorityQueue<Node> open, Map<Long, double[]> best) {
+        long key = cell(c.p);
+        double[] prev = best.get(key);
+        if (prev == null) best.put(key, new double[]{c.g, c.t});
+        else if (prev[0] <= c.g && prev[1] <= c.t) return false;
+        else {
+            prev[0] = Math.min(prev[0], c.g);
+            prev[1] = Math.min(prev[1], c.t);
+        }
+        open.add(c);
+        return true;
     }
 
     /**
@@ -162,7 +246,13 @@ public final class Planner {
 
     /** For debugging: the route the guide map has in mind from this start, one stand cell per entry. */
     public List<double[]> guideRoute(PlayerSim start) {
-        return new GuideMap(world, bounds, goal, s.maxSafeDrop(health), s.deadEnds, start.jumpBoost, start.speedEffect, s.coarse, s.hardnessCost()).route(start);
+        return new GuideMap(world, bounds, goal, s.maxSafeDrop(health), java.util.Set.copyOf(s.deadEnds), JumpProfile.of(start),
+                s.coarse, s.hardnessCost(), s.avoidHazards, s.memory, neos(), s.allowAirTurns).route(start);
+    }
+
+    /** Neos turn in the air: off with the turns too. */
+    private boolean neos() {
+        return s.allowNeos && s.allowAirTurns;
     }
 
     private static final java.lang.management.ThreadMXBean THREADS = java.lang.management.ManagementFactory.getThreadMXBean();
@@ -176,22 +266,39 @@ public final class Planner {
         return n.g + s.heuristicWeight * n.h;
     }
 
-    /** Merge key: position in 1/4 blocks, ground state, sprinting, and velocity in coarse buckets. */
-    private static long cell(PlayerSim p) {
-        long h = Mth.floor(p.x * 4);
-        h = h * 31 + Mth.floor(p.y * 4);
-        h = h * 31 + Mth.floor(p.z * 4);
-        h = h * 31 + Math.round(p.vx * 6);
-        h = h * 31 + Math.round(p.vz * 6);
-        h = h * 31 + (p.onGround ? 0 : Math.round(p.vy * 4) + 7);
-        h = h * 31 + (p.onGround ? 1 : 0) + (p.sprinting ? 2 : 0) + (p.pose.ordinal() << 2);
-        return h;
+    /**
+     * Merge key: position in 1/4 blocks, ground state, sprinting, and velocity in coarse buckets. Packed exactly, not
+     * hashed (a hash put a state 1 block up and 31 on in -z in the same cell as another): the position counted from
+     * just outside the bounds (apply keeps the player within 2 of them sideways, 8 below; above, a bounce gets 64 over)
+     * in the high bits, 26 bits of velocity and flags in the low ones. Exact up to about 2000 blocks across.
+     */
+    long cell(PlayerSim p) {
+        int ox = bounds[0] - 2, oy = bounds[1] - 9, oz = bounds[2] - 2;
+        long nx = (bounds[3] + 4L - ox) * 4, ny = (bounds[4] + 66L - oy) * 4, nz = (bounds[5] + 4L - oz) * 4;
+        long x = clamp(Mth.floor(p.x * 4) - ox * 4L, nx), y = clamp(Mth.floor(p.y * 4) - oy * 4L, ny);
+        long z = clamp(Mth.floor(p.z * 4) - oz * 4L, nz);
+        long v = clamp(Math.round(p.vx * 6) + 64, 128) << 19 | clamp(Math.round(p.vz * 6) + 64, 128) << 12
+                | clamp(p.onGround ? 0 : Math.round(p.vy * 4) + 128, 256) << 4
+                | (p.onGround ? 1 : 0) | (p.sprinting ? 2 : 0) | (long) p.pose.ordinal() << 2;
+        return ((x * ny + y) * nz + z) << 26 | v;
+    }
+
+    /** v brought into 0 .. n - 1. */
+    private static long clamp(long v, long n) {
+        return Math.max(0, Math.min(n - 1, v));
     }
 
     /** Extra ticks a plan is charged for turning the keys right round (180 degrees) between two moves. */
     static final double TURN_COST = 2;
 
-    private List<Move> moves(PlayerSim p) {
+    /** The moves to try from p; {@code last}: the keys of the tick before, or null. */
+    private List<Move> moves(PlayerSim p, Inputs last) {
+        boolean grounded = p.onGround || p.inWater || p.onClimbable();
+        // no turns in the air: off the ground the keys stay as they were (a run off an edge goes on as it ran)
+        if (!s.allowAirTurns && !grounded && last != null) {
+            Inputs same = last.withJump(false);
+            return List.of(new Move(same, same, 3, 3, false, 0));
+        }
         // steer around the guide's downhill direction; all 8 compass directions only when there's none
         List<Float> yaws = new ArrayList<>();
         float down = guide.downhillYaw(p);
@@ -204,7 +311,6 @@ public final class Planner {
         float next = guide.nextYaw(p);
         if (!Float.isNaN(next)) for (float d : new float[]{0, -10, 10}) yaws.add(next + d);
 
-        boolean grounded = p.onGround || p.inWater || p.onClimbable();
         boolean wet = p.inWater || p.onClimbable() || p.horizontalCollision;
         List<Move> out = new ArrayList<>();
         for (float yaw : yaws) {
@@ -230,13 +336,13 @@ public final class Planner {
         out.add(new Move(Inputs.none(p.yaw), Inputs.none(p.yaw), 4, 4, false, 0.5));
         // in front of a map's button: press it
         var tp = p.onGround && !world.triggers.isEmpty() ? world.triggerAt(p.bx(), p.by(), p.bz()) : null;
-        if (tp != null && tp.button() != null && (tp.to() == null || guide.usable.contains(tp))) {
+        if (tp != null && tp.button() != null && (tp.to() == null || guide.usable.contains(tp)) && tp.picks(p.x, p.y, p.z, p.bb())) {
             int[] b = tp.button();
             Inputs press = Inputs.none(GuideMap.yawTo(b[0] + 0.5 - p.x, b[2] + 0.5 - p.z)).withUse(true);
             out.add(new Move(press, press, 1, 1, false, 0));
         }
         // a neo: jump off to one side of the wall and turn in towards the landing once past its end
-        double[] neo = p.onGround ? guide.neoTarget(p) : null;
+        double[] neo = p.onGround && neos() ? guide.neoTarget(p) : null;
         if (neo != null) {
             float at = GuideMap.yawTo(neo[0] - p.x, neo[1] - p.z);
             for (float d : new float[]{-50, -30, -15, 15, 30, 50}) {
@@ -253,8 +359,84 @@ public final class Planner {
                         Inputs fly = s.allowSprint ? Inputs.sprint(at + side * air) : Inputs.walk(at + side * air);
                         out.add(new Move(run, fly, 1, 30, true, 0, turn, neo, true));
                     }
+            out.addAll(edgeHops(p, neo));
         }
         return out;
+    }
+
+    /**
+     * Around a wall three blocks long (a triple neo) a jump off the run-up falls short: it has to take off beyond the
+     * run-up's side edge, at the speed of a hop. So: run 0 to 3 ticks, hop at a slant and land on the side edge, moving
+     * on past it in the landing tick, from where the next move jumps at once (a jump jam). The further along it lands
+     * the better, so it lands as near the wall as it can without touching it: of the run-ups that would carry it into
+     * the wall, the shortest, braked by facing further out on its first ticks in the air. Slant and brake are each
+     * found by bisection.
+     */
+    private List<Move> edgeHops(PlayerSim p, double[] neo) {
+        List<Move> out = new ArrayList<>();
+        if (!s.allowSprint) return out;
+        double dx = neo[0] - p.x, dz = neo[1] - p.z;
+        boolean alongZ = Math.abs(dz) >= Math.abs(dx);
+        float ahead = alongZ ? (dz > 0 ? 0 : 180) : (dx > 0 ? -90 : 90);
+        for (int side = -1; side <= 1; side += 2) {
+            PlayerSim lead = p.copy();
+            List<Inputs> run = new ArrayList<>();
+            for (int k = 0; k < 4 && lead.onGround; k++) {
+                if (edgeHop(p, lead, run, alongZ, ahead, side, 0) == null) {
+                    // carried into the wall: brake as little as keeps it clear
+                    float lo = 0, hi = MAX_BRAKE;
+                    List<Inputs> best = edgeHop(p, lead, run, alongZ, ahead, side, hi);
+                    for (int it = 0; it < 10 && best != null && !best.isEmpty(); it++) {
+                        float b = (lo + hi) / 2;
+                        List<Inputs> h = edgeHop(p, lead, run, alongZ, ahead, side, b);
+                        if (h == null) lo = b;
+                        else {
+                            hi = b;
+                            if (!h.isEmpty()) best = h;
+                        }
+                    }
+                    if (best != null && !best.isEmpty()) out.add(Move.script(best));
+                    break;
+                }
+                Inputs step = Inputs.sprint(ahead);
+                lead.tick(step);
+                run.add(step);
+            }
+        }
+        return out;
+    }
+
+    /** An edge hop brakes by facing up to this many degrees further out on its first air ticks. */
+    private static final float MAX_BRAKE = 150;
+
+    /**
+     * One edge hop from {@code lead} (after the run-up {@code run}), its slant found by bisection: the steps, empty if
+     * no slant gets it past the side edge, or null if it runs into something (the wall in front).
+     */
+    private List<Inputs> edgeHop(PlayerSim p, PlayerSim lead, List<Inputs> run, boolean alongZ, float ahead, int side, float brake) {
+        // a player whose centre is this far out no longer stands on the block (0.3 is half the player's width)
+        double edge = alongZ ? (side > 0 ? p.bx() + 1.3 : p.bx() - 0.3) : (side > 0 ? p.bz() + 1.3 : p.bz() - 0.3);
+        float turn = (float) GuideMap.wrapYaw(GuideMap.yawTo(alongZ ? side : 0, alongZ ? 0 : side) - ahead) / 90;
+        float lo = 0, hi = 60;
+        for (int it = 0; it < 12; it++) {
+            float a = (lo + hi) / 2, yaw = ahead + turn * a;
+            List<Inputs> steps = new ArrayList<>(run);
+            steps.add(Inputs.sprint(yaw).withJump(true));
+            PlayerSim q = lead.copy();
+            q.tick(steps.get(steps.size() - 1));
+            for (int t = 1; t < 20 && !q.onGround && q.y >= p.y - 0.01; t++) {
+                Inputs in = Inputs.sprint(t <= 3 ? yaw + turn * brake : yaw);
+                q.tick(in);
+                steps.add(in);
+                if (q.horizontalCollision) return null;
+            }
+            double across = alongZ ? q.x : q.z;
+            boolean past = side > 0 ? across >= edge : across <= edge;
+            if (q.onGround && past && Math.abs(q.y - p.y) < 1e-6) return steps;
+            if (past || !q.onGround) hi = a;
+            else lo = a;
+        }
+        return List.of();
     }
 
     /**
@@ -265,8 +447,13 @@ public final class Planner {
         return p.horizontalCollision && s.barriers != null && !s.barriers.isEmpty() && s.barriers.touches(p.x, p.y, p.z);
     }
 
+    /** A jump that bumped the head on a ceiling this tick (a headhitter), when the settings don't allow those. */
+    private boolean hitsHead(PlayerSim p) {
+        return !s.allowHeadHitters && p.verticalCollision && !p.onGround && !p.inWater && !p.onClimbable();
+    }
+
     /** Follows one move tick by tick and adds up the {@link Hardness} of the jumps in it. */
-    private final class Jumps {
+    final class Jumps {
         final boolean on = s.hardnessCost() > 0;
         /** A neo's jump is charged {@link Hardness#TURN_IN_AIR} instead of by its length, as the guide does. */
         boolean neo;
@@ -289,12 +476,23 @@ public final class Planner {
                 ticks++;
             } else if (air) {
                 air = false;
-                // only a landing on ground can be tight; water and ladders catch you
-                if (jumped && !neo) units += Hardness.jump(Math.hypot(p.x - tx, p.z - tz), ticks);
+                // only a landing on ground can be tight; water and ladders catch you. Hardness counts to the tick
+                // it lands (12 flat, as the guide), ticks only those in the air before it
+                if (jumped && !neo) units += Hardness.jump(Math.hypot(p.x - tx, p.z - tz), ticks + 1);
                 if (p.onGround && !p.inWater && !p.onClimbable() && (jumped || ticks > 2))
                     units += Hardness.landing(world, p, p.x - tx, p.z - tz);
             }
         }
+    }
+
+    /**
+     * The keys without sprint while the player is under water: the physics doesn't model swimming (what sprinting
+     * there starts in the game), so a plan that sprints there would do something else. At the surface the key does
+     * nothing in the physics (sprinting stops in water) and is left as it is.
+     */
+    private static Inputs dry(Inputs in, PlayerSim p) {
+        return p.underWater && in.sprint()
+                ? new Inputs(in.forward(), in.back(), in.left(), in.right(), in.jump(), in.sneak(), false, in.useItem(), in.yaw()) : in;
     }
 
     private static boolean stands(PlayerSim p) {
@@ -308,22 +506,29 @@ public final class Planner {
         int startDamage = p.totalFallDamage;
         List<Inputs> steps = new ArrayList<>();
         boolean atGoal = false;
+        // the physics' hazard flag stays on once set: while the body is still in the hazard the plan started in (a
+        // berry bush, a wither rose) each tick starts with it off, so it says whether that tick is in one, and the
+        // first tick out of it ends that. Otherwise every move from there would be refused
+        boolean escaping = from.escaping;
         int allowed = s.ignoreFallDamage ? Integer.MAX_VALUE
                 : Math.min(s.maxFallDamagePerJump, health - s.minHealth - startDamage);
         // a move that leaves the player in the air keeps going until they land: mid-air nodes over a
         // deadly drop look cheap to the heuristic and would otherwise be expanded over and over
-        int limit = m.maxTicks() + 40;
+        int limit = m.script() != null ? m.script().size() : m.maxTicks() + 40;
         if (m.edgeJump()) {
             // run (first) until one more tick would leave the ground, then jump on this one (rest from then on)
             for (int t = 0; ; t++) {
                 if (t == EDGE_RUN) return null; // no edge ahead: the plain run covers that
                 PlayerSim ahead = p.copy();
-                ahead.tick(m.first());
+                if (escaping) ahead.hazard = false;
+                Inputs run = dry(m.first(), p);
+                ahead.tick(run);
                 if (pushesWall(ahead)) return null;
                 if (!ahead.onGround || ahead.triggered != p.triggered) break;
                 jumps.after(stands(p), p.x, p.z, ahead);
                 p = ahead;
-                steps.add(m.first());
+                escaping &= p.hazard;
+                steps.add(run);
                 if (goal.reached(p)) {
                     atGoal = true;
                     break;
@@ -332,23 +537,29 @@ public final class Planner {
             if (!atGoal) {
                 boolean was = stands(p);
                 double bx = p.x, bz = p.z;
-                p.tick(m.rest().withJump(true));
+                if (escaping) p.hazard = false;
+                Inputs jump = dry(m.rest().withJump(true), p);
+                p.tick(jump);
+                escaping &= p.hazard;
                 jumps.after(was, bx, bz, p);
-                if (pushesWall(p)) return null;
-                steps.add(m.rest().withJump(true));
+                if (pushesWall(p) || hitsHead(p)) return null;
+                steps.add(jump);
             }
             limit = 60;
         }
         for (int t = 0; t < limit && !atGoal; t++) {
             if (m.edgeJump() && (p.onGround || p.inWater || p.onClimbable())) break;
-            Inputs in = t == 0 && !m.edgeJump() ? m.first() : m.rest();
+            Inputs in = m.script() != null ? m.script().get(t) : t == 0 && !m.edgeJump() ? m.first() : m.rest();
             if (m.target() != null && t >= m.turnAt())
                 in = in.withYaw(GuideMap.yawTo(m.target()[0] - p.x, m.target()[1] - p.z));
+            in = dry(in, p);
             boolean was = stands(p);
             double bx = p.x, bz = p.z;
+            if (escaping) p.hazard = false;
             p.tick(in);
+            escaping &= p.hazard;
             jumps.after(was, bx, bz, p);
-            if (pushesWall(p)) return null;
+            if (pushesWall(p) || hitsHead(p)) return null;
             steps.add(in);
             if (p.triggered != from.p.triggered) {
                 // a teleport the guide doesn't count as a way on (back to a map's lobby) is never taken
@@ -357,7 +568,7 @@ public final class Planner {
             }
             if (p.y < Math.max(world.minY, bounds[1] - 8) || p.x < bounds[0] - 1 || p.x > bounds[3] + 2
                     || p.z < bounds[2] - 1 || p.z > bounds[5] + 2) return null;
-            if (s.avoidHazards && p.hazard) return null;
+            if (s.avoidHazards && p.hazard && !escaping) return null;
             if (!s.ignoreFallDamage && p.totalFallDamage - startDamage > Math.max(0, allowed)) return null;
             if (goal.reached(p)) {
                 atGoal = true;
@@ -366,22 +577,84 @@ public final class Planner {
             boolean supported = p.onGround || p.inWater || p.onClimbable();
             if (supported && t + 1 >= (m.untilLanded() ? m.minTicks() : m.maxTicks())) break;
         }
+        // at the goal: let go and sneak (or brake first) until the player stands still in the goal block, so the
+        // speed of the way there doesn't carry them on past it, off the edge of the roof the goal is on
+        boolean unstopped = false;
+        if (atGoal && s.stopAtGoal) {
+            List<Inputs> tail = stopTail(p);
+            if (tail == null) {
+                atGoal = false;
+                unstopped = true;
+            } else
+                for (Inputs in : tail) {
+                    p.tick(in);
+                    steps.add(in);
+                }
+        }
         if (cell(p) == cell(from.p)) return null;
         // a turn of the keys costs a little: of two routes about as fast, the one that runs straighter wins, and the
         // player doesn't swing from side to side where nothing calls for it
         double turn = Math.abs(GuideMap.wrapYaw(steps.get(0).yaw() - from.p.yaw));
-        double g = from.g + steps.size() * (1 + m.tickPenalty()) + TURN_COST * turn / 180;
-        double time = from.t + (g - from.g);
+        double step = steps.size() * (1 + m.tickPenalty()) + TURN_COST * turn / 180;
+        double time = from.t + step;
         if (jumps.on) {
             double units = jumps.units + (m.target() != null ? Hardness.TURN_IN_AIR : 0);
-            g += units * s.hardnessCost();
+            step += units * s.hardnessCost();
         }
+        // between blocks of a remembered section a step costs less, as in the guide map (see GuideMap.share)
+        double g = from.g + step * guide.share(from.p, p);
         double h = atGoal ? 0 : guide.h(p, goal);
         if (h == Double.POSITIVE_INFINITY) return null;
-        return new Node(p, from, steps, g, time, h, atGoal);
+        Node c = new Node(p, from, steps, g, time, h, atGoal, escaping);
+        c.unstopped = unstopped;
+        return c;
+    }
+
+    /** Ticks a stop at the goal may take. */
+    static final int STOP_TICKS = 20;
+
+    /**
+     * The keys that bring a player who just got into the goal block to a stop inside it: sneaking with no other key
+     * (sneaking keeps you from walking off an edge), or, when that slides out of the block, holding back against the
+     * speed first. Empty when already still or in water; null when neither stops in the block.
+     */
+    private List<Inputs> stopTail(PlayerSim p) {
+        if (p.inWater || still(p)) return List.of();
+        float along = GuideMap.yawTo(p.vx, p.vz);
+        for (int brake = 0; brake < 2; brake++) {
+            PlayerSim q = p.copy();
+            List<Inputs> tail = new ArrayList<>();
+            for (int t = 0; t < STOP_TICKS && !still(q); t++) {
+                // back against the speed while it still carries on in its first direction
+                boolean back = brake == 1 && Math.hypot(q.vx, q.vz) > 0.01 && Math.abs(GuideMap.wrapYaw(GuideMap.yawTo(q.vx, q.vz) - along)) < 90;
+                Inputs in = new Inputs(false, back, false, false, false, true, false, false, brake == 1 ? along : p.yaw);
+                q.tick(in);
+                tail.add(in);
+            }
+            if (still(q) && goal.reached(q) && q.totalFallDamage == p.totalFallDamage) return tail;
+        }
+        return null;
+    }
+
+    /** Standing still: no speed sideways, and on the ground or held on a ladder. */
+    private static boolean still(PlayerSim p) {
+        return Math.hypot(p.vx, p.vz) < 0.003 && (p.onGround || p.onClimbable() && Math.abs(p.vy) < 1e-3);
+    }
+
+    /** Whether the body at p is in a hazard already, or stands on one: a tick where it is, letting go of the keys. */
+    private static boolean inHazard(PlayerSim p) {
+        PlayerSim q = p.copy();
+        q.hazard = false;
+        q.vx = q.vz = 0;
+        q.tick(Inputs.none(q.yaw));
+        return q.hazard;
     }
 
     private Plan build(PlayerSim start, Node end, boolean complete, String status, int expanded, long t0) {
+        return build(start, end, complete, status, expanded, t0, null);
+    }
+
+    private Plan build(PlayerSim start, Node end, boolean complete, String status, int expanded, long t0, DeadEnds.Step stuckOn) {
         Deque<Node> chain = new ArrayDeque<>();
         for (Node n = end; n != null; n = n.parent) chain.addFirst(n);
         List<Inputs> inputs = new ArrayList<>();
@@ -392,6 +665,6 @@ public final class Planner {
             p.tick(in);
             predicted.add(new double[]{p.x, p.y, p.z});
         }
-        return new Plan(inputs, predicted, complete, status, expanded, now() - t0, null);
+        return new Plan(inputs, predicted, complete, status, expanded, now() - t0, stuckOn);
     }
 }

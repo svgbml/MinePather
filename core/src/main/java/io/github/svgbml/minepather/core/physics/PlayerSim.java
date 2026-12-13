@@ -50,6 +50,8 @@ public final class PlayerSim implements Cloneable {
     public boolean onGroundNoBlocks;
     public double[] stuck;
     public boolean inWater, inLava, underWater;
+    /** The eye was in water at the last fluid check; underWater reads this one tick late, as the game does. */
+    public boolean eyeInWater;
     public double waterHeight, lavaHeight;
     public int ticks;
     /** How many times a map's trigger (see Trigger) has teleported you or changed your effects. */
@@ -61,10 +63,12 @@ public final class PlayerSim implements Cloneable {
     /** Effect levels: 0 = none, 1 = level I. */
     public int speedEffect, slowness, jumpBoost;
     public boolean slowFalling;
+    /** Levitation level (amplifier + 1, 0 for none): in the air it pulls you up instead of gravity. */
+    public int levitation;
     /** Blindness: you can't start sprinting. */
     public boolean blind;
-    /** Ticks left of speed, slowness, jump boost and blindness; -1 (the default) for good. */
-    public int speedTicks = -1, slownessTicks = -1, jumpTicks = -1, blindTicks = -1;
+    /** Ticks left of speed, slowness, jump boost, blindness, slow falling and levitation; -1 (the default) for good. */
+    public int speedTicks = -1, slownessTicks = -1, jumpTicks = -1, blindTicks = -1, slowFallingTicks = -1, levitationTicks = -1;
 
     // results the planner checks
     /** Fall damage (half-hearts) of the most recent landing, and summed over the run. */
@@ -82,6 +86,7 @@ public final class PlayerSim implements Cloneable {
         this.yaw = yaw;
         this.speed = (float) attributeSpeed();
         this.onGround = !noCollision(bb().move(0, -1e-6, 0));
+        this.eyeInWater = eyeInWater(); // as if it had stood there a while
         checkSupporting(onGround, null);
         if (onGround) vy = -0.08 * (double) 0.98F; // resting velocity of a standing player
     }
@@ -146,7 +151,7 @@ public final class PlayerSim implements Cloneable {
         if (speedEffect > 0) v *= 1 + 0.20000000298023224 * speedEffect;
         if (slowness > 0) v *= 1 - 0.15000000596046448 * slowness;
         if (sprinting) v *= 1.30000001192092896;
-        return v;
+        return Math.max(0, v); // the attribute's minimum: slowness 7 and up stops you, it doesn't turn you round
     }
 
     // --- the tick ---
@@ -164,21 +169,24 @@ public final class PlayerSim implements Cloneable {
         // the pose boxes share their base and width, so where standing fits, crouching and swimming fit too:
         // one collision scan instead of two in the usual case
         crouching = canStand() ? prevSneak : canEnter(Pose.CROUCHING);
+        // the game handles the click before the player moves; pressing a button starts no item use, so no slowdown
+        Trigger pressed = in.useItem() ? buttonAt() : null;
+        boolean item = in.useItem() && pressed == null;
         float fwd = (in.forward() ? 1F : 0F) - (in.back() ? 1F : 0F);
         float left = (in.left() ? 1F : 0F) - (in.right() ? 1F : 0F);
         boolean slow = crouching || (pose == Pose.SWIMMING && !inWater);
-        float[] squared = rules.newInput ? squareInput(left, fwd, slow, in.useItem()) : null;
-        if (rules.slowStopsSprint && (blind || slow || (in.useItem() && !underWater))) sprinting = false;
+        float[] squared = rules.newInput ? squareInput(left, fwd, slow, item) : null;
+        if (rules.slowStopsSprint && (blind || slow || (item && !underWater))) sprinting = false;
         if (slow) {
             fwd *= 0.3F;
             left *= 0.3F;
         }
-        if (in.useItem()) {
+        if (item) {
             fwd *= 0.2F;
             left *= 0.2F;
         }
         boolean enough = underWater ? fwd > 1.0E-5F : fwd >= 0.8;
-        if (!sprinting && (!inWater || underWater) && enough && in.sprint() && !in.useItem() && !blind) sprinting = true;
+        if (!sprinting && (!inWater || underWater) && enough && in.sprint() && !item && !blind) sprinting = true;
         if (sprinting && (!(fwd > 1.0E-5F) || (horizontalCollision && (!minorCollision || rules.anyHitStopsSprint)) || (inWater && !underWater)))
             sprinting = false;
         if (inWater && in.sneak()) vy -= 0.04F;
@@ -239,16 +247,39 @@ public final class PlayerSim implements Cloneable {
             pose = want;
         }
 
-        // a map's trigger: on the ground in its box, stepping onto the plate or pressing the button with the use key
+        // a map's trigger: touching a plate (in the air too), or the button pressed at the start of the tick
         if (!world.triggers.isEmpty()) {
-            Trigger t = onGround ? world.triggerAt(bx(), by(), bz()) : null;
+            Trigger t = touchedPlate();
             Trigger was = lastIn;
             lastIn = t;
-            if (t != null && (t.button() == null ? t != was : in.useItem()) && setOff(t)) {
+            if (t != null && t != was && setOff(t)) {
                 triggered++;
                 lastSet = t;
             }
+            if (pressed != null && setOff(pressed)) {
+                triggered++;
+                lastSet = pressed;
+            }
         }
+    }
+
+    /** The map button the use key presses from here: on the ground in its trigger box. */
+    private Trigger buttonAt() {
+        if (!onGround || world.triggers.isEmpty()) return null;
+        for (Trigger t : world.triggers)
+            if (t.button() != null && t.contains(bx(), by(), bz()) && t.picks(x, y, z, bb())) return t;
+        return null;
+    }
+
+    /**
+     * The map plate the body touches (BasePressurePlateBlock: any entity in its touch box sets it off) and its commands
+     * pick you, or the area that picks you.
+     */
+    private Trigger touchedPlate() {
+        Box b = bb();
+        for (Trigger t : world.triggers)
+            if (t.button() == null && (t.area() ? t.contains(bx(), by(), bz()) : t.touches(b)) && t.picks(x, y, z, b)) return t;
+        return null;
     }
 
     /**
@@ -308,15 +339,17 @@ public final class PlayerSim implements Cloneable {
 
     private boolean take(Trigger.Effect e) {
         String n = e.name();
-        int s0 = speedEffect, l0 = slowness, j0 = jumpBoost;
-        boolean b0 = blind;
+        int s0 = speedEffect, l0 = slowness, j0 = jumpBoost, v0 = levitation;
+        boolean b0 = blind, f0 = slowFalling;
         int lv = e.level();
         // like the game, a weaker effect doesn't replace a stronger one; level 0 takes it away
         if (n == null || n.equals("speed")) if (lv == 0 || lv >= speedEffect) { speedEffect = lv; speedTicks = e.ticks(); }
         if (n == null || n.equals("slowness")) if (lv == 0 || lv >= slowness) { slowness = lv; slownessTicks = e.ticks(); }
         if (n == null || n.equals("jump_boost")) if (lv == 0 || jumpBoost == 0 || lv >= jumpBoost) { jumpBoost = lv; jumpTicks = e.ticks(); }
         if (n == null || n.equals("blindness")) { blind = lv != 0; blindTicks = e.ticks(); }
-        return s0 != speedEffect || l0 != slowness || j0 != jumpBoost || b0 != blind;
+        if (n == null || n.equals("slow_falling")) { slowFalling = lv != 0; slowFallingTicks = e.ticks(); }
+        if (n == null || n.equals("levitation")) if (lv == 0 || levitation == 0 || lv >= levitation) { levitation = lv; levitationTicks = e.ticks(); }
+        return s0 != speedEffect || l0 != slowness || j0 != jumpBoost || b0 != blind || f0 != slowFalling || v0 != levitation;
     }
 
     /** Effects run out (LivingEntity.tickEffects, at the start of the tick). */
@@ -325,6 +358,8 @@ public final class PlayerSim implements Cloneable {
         if (slownessTicks > 0 && --slownessTicks == 0) slowness = 0;
         if (jumpTicks > 0 && --jumpTicks == 0) jumpBoost = 0;
         if (blindTicks > 0 && --blindTicks == 0) blind = false;
+        if (slowFallingTicks > 0 && --slowFallingTicks == 0) slowFalling = false;
+        if (levitationTicks > 0 && --levitationTicks == 0) levitation = 0;
     }
 
     float jumpFactor() {
@@ -359,6 +394,8 @@ public final class PlayerSim implements Cloneable {
     void travel() {
         boolean falling = vy <= 0;
         double grav = falling && slowFalling ? 0.01 : 0.08;
+        if (falling && slowFalling) fallDistance = 0; // LivingEntity.travel: slow falling resets it too
+        if (levitation != 0) fallDistance = 0; // and levitation (1.16: in the air only; water resets it anyway)
         if (inWater) {
             double y0 = y;
             float f4 = sprinting ? 0.9F : 0.8F;
@@ -395,9 +432,14 @@ public final class PlayerSim implements Cloneable {
             handleClimbable();
             move(vx, vy, vz);
             if ((horizontalCollision || jumping) && onClimbable()) vy = 0.2;
-            if (rules.gravityAfterMove) grav = vy <= 0 && slowFalling ? 0.01 : 0.08;
+            if (rules.gravityAfterMove) {
+                grav = vy <= 0 && slowFalling ? 0.01 : 0.08;
+                if (vy <= 0 && slowFalling) fallDistance = 0;
+            }
             vx *= f2;
-            vy = (vy - grav) * (double) 0.98F;
+            // levitation instead of gravity: vy moves a fifth of the way to 0.05 a level each tick
+            if (levitation != 0) vy = (vy + (0.05 * (double) levitation - vy) * 0.2) * (double) 0.98F;
+            else vy = (vy - grav) * (double) 0.98F;
             vz *= f2;
         }
     }
@@ -714,7 +756,7 @@ public final class PlayerSim implements Cloneable {
 
     // --- block effects ---
     void checkFall(double dy, BlockState st) {
-        if (!inWater) updateFluids();
+        if (!inWater) updateWater(bb().deflate(0.001)); // Entity.checkFallDamage: water only
         if (rules.newFallDamage && !inWater && dy < 0) fallDistance -= (float) dy; // 1.21.5+: the landing tick counts
         if (onGround) {
             if (fallDistance > 0) {
@@ -758,8 +800,7 @@ public final class PlayerSim implements Cloneable {
                 vz *= d1;
             }
         }
-        if (Blocks.HAZARD_STEP.contains(st.name) && !(st.name.equals("magma_block") && sneakKey)
-                && !(st.name.endsWith("campfire") && "false".equals(st.props.get("lit")))) hazard = true;
+        if (Blocks.HAZARD_STEP.contains(st.name) && !(st.name.equals("magma_block") && sneakKey)) hazard = true;
     }
 
     void insideBlocks() {
@@ -780,7 +821,8 @@ public final class PlayerSim implements Cloneable {
                     double[] custom = world.stuck(st);
                     if (custom == null && !st.actsInside()) continue; // air, stone, grass: nearly every block
                     String n = st.name;
-                    if (Blocks.HAZARD_INSIDE.contains(n)) hazard = true;
+                    if (Blocks.HAZARD_INSIDE.contains(n) && !(n.endsWith("campfire") && "false".equals(st.props.get("lit"))))
+                        hazard = true;
                     if (custom != null) makeStuck(custom);
                     else if (n.equals("cobweb")) makeStuck(new double[]{0.25, 0.05F, 0.25});
                     else if (n.equals("sweet_berry_bush")) makeStuck(new double[]{0.8F, 0.75, 0.8F});
@@ -827,27 +869,32 @@ public final class PlayerSim implements Cloneable {
         return f;
     }
 
+    /** Entity.baseTick: water, lava and the eye. */
     void updateFluids() {
         Box bb = bb().deflate(0.001);
-        double[] water = NO_FLUID, lava = NO_FLUID;
-        boolean any = anyFluid(bb);
-        if (any) { // out of water and lava, as the player nearly always is, both come out empty
-            water = fluidHeight(bb, "water");
-            lava = fluidHeight(bb, "lava");
-        }
+        boolean any = anyFluid(bb); // out of water and lava, as the player nearly always is, both come out empty
+        updateWater(any ? bb : null);
+        lavaHeight = any ? fluidHeight(bb, "lava")[1] : 0;
+        inLava = lavaHeight > 0;
+        // updateFluidOnEyes: isUnderWater() is the eye of the check before (wasEyeInWater) and in water now
+        boolean was = eyeInWater;
+        eyeInWater = any && eyeInWater(); // without fluid in the box, none at the eye, which lies inside it
+        underWater = was && inWater;
+    }
+
+    /** Touching water and how deep, for the deflated box {@code bb} (null: known to hold no fluid). */
+    private void updateWater(Box bb) {
+        double[] water = bb == null || !anyFluid(bb) ? NO_FLUID : fluidHeight(bb, "water");
         inWater = water[0] > 0;
         waterHeight = water[1];
-        lavaHeight = lava[1];
-        inLava = lavaHeight > 0;
         if (inWater) fallDistance = 0;
-        if (!any) { // the eye's block lies inside the box that was just found free of fluid
-            underWater = false;
-            return;
-        }
+    }
+
+    private boolean eyeInWater() {
         double eye = rules.eyeNoOffset ? y + pose.eye : y + pose.eye - 0.11111111F;
-        int ex = bx(), ey = Mth.floor(eye), ez = bz();
-        float h = world.fluidHeight(ex, ey, ez, "water");
-        underWater = h > 0 && (float) ey + h > eye;
+        int ey = Mth.floor(eye);
+        float h = world.fluidHeight(bx(), ey, bz(), "water");
+        return h > 0 && (float) ey + h > eye;
     }
 
     private static final double[] NO_FLUID = {0, 0};

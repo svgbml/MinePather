@@ -28,19 +28,47 @@ public final class BlockState {
         this(name, null, null);
     }
 
-    /** Parses /setblock syntax: {@code oak_stairs[facing=north,half=top]}. */
+    /**
+     * Parses /setblock syntax: {@code oak_stairs[facing=north,half=top]}.
+     *
+     * @throws IllegalArgumentException naming the spec, if it isn't that syntax or a number property isn't a number
+     */
     public static BlockState parse(String spec) {
-        spec = spec.trim();
-        int i = spec.indexOf('[');
-        if (i < 0) return new BlockState(spec);
+        String s = spec.trim();
+        int i = s.indexOf('[');
+        String name = i < 0 ? s : s.substring(0, i);
+        if (name.isEmpty()) throw bad(spec, "no block name");
+        if (i < 0 ? s.indexOf(']') >= 0 : !s.endsWith("]")) throw bad(spec, "brackets don't pair up");
+        if (i < 0) return new BlockState(s);
         Map<String, String> props = new LinkedHashMap<>();
-        String rest = spec.substring(i + 1, spec.endsWith("]") ? spec.length() - 1 : spec.length());
-        for (String kv : rest.split(",")) {
+        for (String kv : s.substring(i + 1, s.length() - 1).split(",")) {
             if (kv.isBlank()) continue;
             String[] p = kv.split("=", 2);
+            if (p.length < 2 || p[0].isBlank()) throw bad(spec, "property without a value: " + kv.trim());
             props.put(p[0].trim(), p[1].trim());
         }
-        return new BlockState(spec.substring(0, i), props, null);
+        // Blocks' shapes read these as numbers: a bad one should fail here, not halfway through a collision test
+        String n = name.startsWith("minecraft:") ? name.substring(10) : name;
+        if (n.equals("snow")) number(spec, props, "layers", 1, 8);
+        if (n.equals("cake")) number(spec, props, "bites", 0, 6);
+        if (n.equals("composter")) number(spec, props, "level", 0, 8);
+        return new BlockState(name, props, null);
+    }
+
+    private static void number(String spec, Map<String, String> props, String key, int min, int max) {
+        String v = props.get(key);
+        if (v == null) return;
+        int n;
+        try {
+            n = Integer.parseInt(v);
+        } catch (NumberFormatException e) {
+            throw bad(spec, key + " is not a number");
+        }
+        if (n < min || n > max) throw bad(spec, key + " outside " + min + " to " + max);
+    }
+
+    private static IllegalArgumentException bad(String spec, String why) {
+        return new IllegalArgumentException("bad block \"" + spec + "\": " + why);
     }
 
     // what the physics asks of a block every tick, worked out once: a state never changes

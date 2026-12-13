@@ -73,6 +73,15 @@ public final class JumpCourse {
             commands.add(new MapFile.Command(ox + x, Y + y, z, cmd));
         }
 
+        /**
+         * A repeating command block at (x, y, z) that runs cmd by itself every tick: picking players by where they are
+         * (a selector's distance or dx/dy/dz), it makes an area (see Trigger).
+         */
+        void repeating(int x, int y, int z, String cmd) {
+            set(x, y, z, "repeating_command_block[facing=up]");
+            commands.add(new MapFile.Command(ox + x, Y + y, z, cmd, true));
+        }
+
         /** A pressure plate at (x, y, z), on top of a run-up block, that runs cmd from a command block under that block. */
         void plate(int x, int y, int z, String cmd) {
             set(x, y, z, "stone_pressure_plate");
@@ -582,6 +591,45 @@ public final class JumpCourse {
                     s.land(0, -1, 2, "stone");
                 });
 
+        add("trigger", "levitation-plate", "Step on a levitation plate and float up beside a 5-block wall onto it", "hard",
+                "Levitation pulls you up instead of gravity while it lasts; then you fall back onto the top.", s -> {
+                    s.runUp(4);
+                    s.plate(0, 0, -2, "effect give @p minecraft:levitation 3 2");
+                    s.fill(-1, 0, 0, 1, 4, 2, "stone");
+                    s.goalOn(0, 4, 1);
+                });
+        add("trigger", "slow-falling-5b", "Step on a slow falling plate, then a 5-block gap", "hard",
+                "Slow falling: an eighth of gravity on the way down, so a sprint jump glides about 1.4 blocks further (5b is a control without it).", s -> {
+                    s.runUp(10);
+                    s.plate(0, 0, -10, "effect give @p minecraft:slow_falling 10 0");
+                    s.land(0, -1, 5, "stone");
+                });
+        add("trigger", "button-distance", "A teleport button that only picks a player within 2.6 blocks of its command block", "normal",
+                "tp @p[distance=..2.6]: from the back of the button's reach the button clicks and nothing happens.", s -> {
+                    s.runUp(3);
+                    s.fill(-1, -1, -3, 1, -1, 0, "stone");
+                    s.fill(-1, 0, 1, 1, 2, 1, "stone");
+                    s.set(0, 1, 0, "stone_button[face=wall,facing=north]");
+                    s.command(0, 1, 2, "tp @p[distance=..2.6] " + (s.ox + 1) + " " + (Y + 9) + " 7");
+                    s.fill(-1, 8, 5, 2, 8, 8, "stone");
+                    s.goalOn(0, 8, 8);
+                });
+        add("trigger", "zone-teleport", "Walk into a spot a repeating command block watches (dx/dy/dz): it teleports you to an island", "normal",
+                "execute as @a[x=..,dx=0,dy=1,dz=0] run tp @s ...: a map's always-on area check instead of a button.", s -> {
+                    s.runUp(6);
+                    s.repeating(1, -3, -6, "execute as @a[x=" + s.ox + ",y=" + Y + ",z=-2,dx=0,dy=1,dz=0] run tp @s "
+                            + (s.ox + 1) + " " + (Y + 9) + " 7");
+                    s.fill(-1, 8, 5, 2, 8, 8, "stone");
+                    s.goalOn(0, 8, 8);
+                });
+        add("trigger", "zone-jump-boost", "Stand by a command block under the floor (distance=..2) for jump boost, then a ledge 3 up", "normal",
+                "effect give @p[distance=..2] from a repeating block: only near it, unlike a plate's whole-map reach.", s -> {
+                    s.runUp(5);
+                    s.repeating(0, -2, -4, "effect give @p[distance=..2] minecraft:jump_boost 10 2");
+                    s.fill(-1, 0, 1, 1, 2, 3, "stone");
+                    s.goalOn(0, 2, 2);
+                });
+
         MapFile.addTriggers(world, commands);
         resolveConnections();
         for (Station s : stations) s.bounds = areaOf(s);
@@ -650,7 +698,7 @@ public final class JumpCourse {
                     mc(e.getValue()));
             for (MapFile.Command c : commands)
                 if (World.key(c.x, c.y, c.z) == k)
-                    cmd += "{Command:\"" + c.command.replace("\\", "\\\\").replace("\"", "\\\"") + "\"}";
+                    cmd += "{Command:\"" + c.command.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" + (c.running ? ",auto:1b" : "") + "}";
             (Blocks.collision(world, World.keyX(k), World.keyY(k), World.keyZ(k), e.getValue(), null).equals(Blocks.FULL)
                     ? full : rest).add(cmd);
         }
@@ -725,7 +773,8 @@ public final class JumpCourse {
             for (Inputs in : plan.inputs()) replay.tick(in);
             ticks += plan.ticks();
             if (plan.complete() || plan.ticks() == 0 || g.reached(replay)) break;
-            if (!replay.onGround && !replay.inWater) break;
+            // in the air the plan stops for good, unless a teleport put you there: the mod plans on from where it lands you
+            if (!replay.onGround && !replay.inWater && !plan.status().equals("teleported")) break;
             budget = ps.aheadBudget(plan.ticks());
         }
         boolean ok = g.reached(replay) && (ps.ignoreFallDamage || replay.totalFallDamage <= s.maxFallDamage);
@@ -737,7 +786,7 @@ public final class JumpCourse {
      * over the processor's cores; prints the success rate per jump type, why attempts failed, and logs the table to
      * docs/LAB_LOG.md. With {@code earlyStop} a station that fails its first 20 attempts without one success stops there.
      */
-    void trials(String filter, long budgetMs, int trials, boolean earlyStop) throws InterruptedException {
+    void trials(String filter, long budgetMs, int trials, boolean earlyStop, int threads) throws InterruptedException {
         List<Station> picked = stations.stream()
                 .filter(s -> filter == null || s.id.contains(filter) || s.section.equals(filter)).toList();
         int[] attempted = new int[picked.size()], made = new int[picked.size()];
@@ -745,7 +794,7 @@ public final class JumpCourse {
         for (int k = 0; k < picked.size(); k++) why.add(new java.util.TreeMap<>());
         // the world caches block shapes as it goes, so every thread gets its own copy of the course
         ThreadLocal<World> worlds = ThreadLocal.withInitial(() -> new JumpCourse().build().world);
-        int threads = Math.max(1, Runtime.getRuntime().availableProcessors() / 2);
+        if (threads <= 0) threads = Math.max(1, Runtime.getRuntime().availableProcessors() / 2);
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
         // warm-up, not counted: the first searches run before Java has compiled the planner and get far fewer nodes
         System.out.println("warming up...");
@@ -764,13 +813,23 @@ public final class JumpCourse {
                     synchronized (made) {
                         if (earlyStop && attempted[station] >= EARLY_STOP && made[station] == 0) return;
                     }
-                    World w = worlds.get();
-                    PlayerSim p = new PlayerSim(w, start[0], start[1], start[2], (float) start[3]);
-                    Attempt a = attempt(w, s, p, budgetMs);
+                    String error = null;
+                    Attempt a = null;
+                    // the pool keeps what a task throws in a future nobody reads: catch it here, so it counts as failed
+                    try {
+                        World w = worlds.get();
+                        a = attempt(w, s, new PlayerSim(w, start[0], start[1], start[2], (float) start[3]), budgetMs);
+                    } catch (RuntimeException | Error e) {
+                        error = "threw " + e.getClass().getSimpleName();
+                        synchronized (System.out) {
+                            System.out.println("  " + s.id + " from " + java.util.Arrays.toString(start) + ": " + e);
+                            e.printStackTrace(System.out);
+                        }
+                    }
                     synchronized (made) {
                         attempted[station]++;
-                        if (a.ok) made[station]++;
-                        else why.get(station).merge(failure(a), 1, Integer::sum);
+                        if (a != null && a.ok) made[station]++;
+                        else why.get(station).merge(a == null ? error : failure(a), 1, Integer::sum);
                     }
                 });
             }
@@ -847,18 +906,20 @@ public final class JumpCourse {
                 int trials = 0;
                 boolean earlyStop = false;
                 long budget = 2000;
+                int threads = 0;
                 for (int i = 1; i < args.length; i++) {
                     if (args[i].equals("--trials")) trials = Integer.parseInt(args[++i]);
                     else if (args[i].equals("--early-stop")) earlyStop = true;
                     else if (args[i].equals("--budget")) budget = Long.parseLong(args[++i]);
+                    else if (args[i].equals("--threads")) threads = Integer.parseInt(args[++i]);
                     else filter = args[i];
                 }
-                if (trials > 0) c.trials(filter, budget, trials, earlyStop);
+                if (trials > 0) c.trials(filter, budget, trials, earlyStop, threads);
                 else c.run(filter, budget);
             }
             case "check" -> c.check(args.length > 1 ? args[1] : null);
             default -> {
-                System.out.println("usage: course write [dir] | course run [filter] [--trials N [--early-stop]] | course check [filter]");
+                System.out.println("usage: course write [dir] | course run [filter] [--trials N [--early-stop] [--threads N]] | course check [filter]");
                 System.exit(2);
             }
         }

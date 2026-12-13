@@ -97,6 +97,8 @@ class Player:
         self.events = []
         # start on the ground if spawned standing on something
         self.on_ground = not self._no_collision(move(self.bb, 0, -1e-6, 0))
+        # the eye was in water at the last fluid check (under_water reads it a tick late); as if it had stood there
+        self.eye_in_water = self._eye_in_water()
         self._check_supporting(self.on_ground, None)
         if self.on_ground:
             self.vy = -0.08 * F098  # resting velocity of a standing player (gravity every tick)
@@ -130,7 +132,7 @@ class Player:
             v *= 1 - 0.15000000596046448 * self.slowness
         if self.sprinting:
             v *= 1.30000001192092896
-        return v
+        return max(0.0, v)  # the attribute's minimum: slowness 7 and up stops you, it doesn't turn you round
 
     def clone(self):
         """Copy of the player sharing the same world (for search / what-if tests)."""
@@ -234,6 +236,8 @@ class Player:
     def _travel(self):
         falling = self.vy <= 0
         grav = 0.01 if falling and self.slow_falling else 0.08
+        if falling and self.slow_falling:
+            self.fall_distance = 0.0  # LivingEntity.travel: slow falling resets it too
         if self.in_water:
             y0 = self.y
             f4 = F09 if self.sprinting else F08
@@ -465,7 +469,7 @@ class Player:
     # --- block effects -------------------------------------------------------
     def _check_fall(self, dy, st):
         if not self.in_water:
-            self._update_fluids()
+            self._update_water(deflate(self.bb, 0.001))  # Entity.checkFallDamage: water only
         if self.on_ground:
             if self.fall_distance > 0:
                 n = st.name if st else "air"
@@ -550,31 +554,41 @@ class Player:
             return f
         return w.speed_factor(w.get(*self._on_pos(OFF_MOVEMENT))) if f == 1.0 else f
 
-    def _update_fluids(self):
-        w = self.world
-        bb = deflate(self.bb, 0.001)
-        heights = {}
-        for kind in ("water", "lava"):
-            touching, d0 = False, 0.0
-            for x in range(math.floor(bb[0]), math.ceil(bb[3])):
-                for y in range(math.floor(bb[1]), math.ceil(bb[4])):
-                    for z in range(math.floor(bb[2]), math.ceil(bb[5])):
-                        h = w.fluid_height((x, y, z), kind)
-                        if h > 0:
-                            top = F(y + h)
-                            if top >= bb[1]:
-                                touching = True
-                                d0 = max(top - bb[1], d0)
-            heights[kind] = (touching, d0)
-        self.in_water, self.water_height = heights["water"]
-        self.in_lava = heights["lava"][1] > 0
-        self.lava_height = heights["lava"][1]
+    def _fluid_height(self, bb, kind):
+        """(touching, height above the feet) of one fluid in the box."""
+        touching, d0 = False, 0.0
+        for x in range(math.floor(bb[0]), math.ceil(bb[3])):
+            for y in range(math.floor(bb[1]), math.ceil(bb[4])):
+                for z in range(math.floor(bb[2]), math.ceil(bb[5])):
+                    h = self.world.fluid_height((x, y, z), kind)
+                    if h > 0:
+                        top = F(y + h)
+                        if top >= bb[1]:
+                            touching = True
+                            d0 = max(top - bb[1], d0)
+        return touching, d0
+
+    def _update_water(self, bb):
+        self.in_water, self.water_height = self._fluid_height(bb, "water")
         if self.in_water:
             self.fall_distance = 0.0
+
+    def _eye_in_water(self):
         eye = self.y + EYE[self.pose] - F(0.11111111)
         ep = (math.floor(self.x), math.floor(eye), math.floor(self.z))
-        h = w.fluid_height(ep, "water")
-        self.under_water = h > 0 and F(ep[1] + h) > eye
+        h = self.world.fluid_height(ep, "water")
+        return h > 0 and F(ep[1] + h) > eye
+
+    def _update_fluids(self):
+        """Entity.baseTick: water, lava and the eye."""
+        bb = deflate(self.bb, 0.001)
+        self._update_water(bb)
+        self.lava_height = self._fluid_height(bb, "lava")[1]
+        self.in_lava = self.lava_height > 0
+        # updateFluidOnEyes: isUnderWater() is the eye of the check before (wasEyeInWater) and in water now
+        was = self.eye_in_water
+        self.eye_in_water = self._eye_in_water()
+        self.under_water = was and self.in_water
 
 
 def run(player, controller, ticks):

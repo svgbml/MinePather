@@ -42,4 +42,21 @@ class DeadEndsTest {
         }
         assertFalse(d.retry(noProgress()));
     }
+
+    @Test
+    void aPlanHeldBackFromAPitBansItsWayOutAndIsPlayed() {
+        DeadEnds d = new DeadEnds();
+        Plan held = new Plan(java.util.List.of(io.github.svgbml.minepather.core.physics.Inputs.none(0)), java.util.List.of(new double[3]),
+                false, "partial (held back from a pit)", 100, 1000, STEP);
+        assertFalse(d.retry(held));
+        assertTrue(d.banned().contains(STEP));
+        // once the bans were lifted (the pit is the only way), a hold-back bans nothing
+        DeadEnds lifted = new DeadEnds();
+        growToMax(lifted);
+        assertTrue(lifted.retry(noProgress()));
+        assertTrue(lifted.retry(noProgress()));
+        assertTrue(lifted.retry(nothingConnects()));
+        assertFalse(lifted.retry(held));
+        assertTrue(lifted.banned().isEmpty());
+    }
 }

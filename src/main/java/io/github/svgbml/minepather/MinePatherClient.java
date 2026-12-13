@@ -3,6 +3,7 @@ package io.github.svgbml.minepather;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.svgbml.minepather.core.io.MapFile;
@@ -46,7 +47,21 @@ public final class MinePatherClient implements ClientModInitializer {
     public static final String PREFIX = "#";
     /** Chunks the K key saves around you; set with the slider in the settings screen. */
     static int exportRadius = 4;
-    static KeyMapping menuKey, stopKey, exportKey, pathKey, barrierKey;
+    static KeyMapping menuKey, stopKey, exportKey, pathKey, barrierKey, checkpointKey, removeCheckpointKey;
+
+    /** A switch for one kind of door or jump the route may use (#toggle, the Toggles screen, the config file). */
+    record Toggle(String name, String label, String what, java.util.function.Predicate<PlanSettings> get,
+                  java.util.function.BiConsumer<PlanSettings, Boolean> set) {
+    }
+
+    static final java.util.List<Toggle> TOGGLES = new java.util.ArrayList<>();
+    static {
+        TOGGLES.add(new Toggle("neos", "Neos", "jump around the end of a wall", s -> s.allowNeos, (s, on) -> s.allowNeos = on));
+        TOGGLES.add(new Toggle("headhitters", "Headhitters", "jump with a low ceiling that stops the head",
+                s -> s.allowHeadHitters, (s, on) -> s.allowHeadHitters = on));
+        TOGGLES.add(new Toggle("airturns", "Mid-air turns", "steer in the air, to jump round a corner or a wall (neos too)",
+                s -> s.allowAirTurns, (s, on) -> s.allowAirTurns = on));
+    }
 
     static final String HELP = String.join("\n",
             "Commands (type them in chat as #path ... or /pk path ...):",
@@ -55,10 +70,19 @@ public final class MinePatherClient implements ClientModInitializer {
             "path clear: hide the drawn path",
             "checkpoint add <x> <y> <z> | here: path passes these in order first",
             "checkpoint list | clear | remove <number>",
+            "waypoints: list the waypoints of Xaero's Minimap and JourneyMap for this world",
+            "path waypoint <name> | checkpoint waypoint <name>: use one as goal or checkpoint",
             "stop: stop a path search and hide the path",
             "ignorefall <true or false>: treat falls as harmless",
-            "barriers [true or false]: mark barriers, light blocks and structure voids near you, as when you hold a barrier",
+            "falldamage [0-20]: fall damage one drop may cost, in half-hearts (default 0: none)",
+            "minhealth [1-20]: never take a drop that leaves less health than this, in half-hearts (default 12)",
+            "coach [true or false]: on a path #path draws, show the keys to press and a ghost that runs it ahead of you",
+            "barriers [true or false]: draw a red box on the barriers within 64 blocks of you",
             "difficulty [0-10]: how hard the jumps may be. 10 takes the fastest route however hard, lower takes a longer route with easier jumps (default 8)",
+            "toggle [name] [true or false]: switch what the route may use: "
+                    + String.join(", ", TOGGLES.stream().map(Toggle::name).toList()) + " (all on by default); no name lists them",
+            "forget: forget the routes remembered in this world (this dimension)",
+            "forget here: forget the remembered routes within 16 blocks of you",
             "export <radius>: save the blocks around you for the offline lab (radius up to 256)",
             "export <x1> <y1> <z1> <x2> <y2> <z2>: save the area between two corners (any size)",
             "export chunks [radius]: save whole loaded chunks around you (default 4, up to 32 chunks)",
@@ -71,6 +95,7 @@ public final class MinePatherClient implements ClientModInitializer {
         // the physics copy plays this Minecraft version's movement rules
         FabricLoader.getInstance().getModContainer("minecraft").ifPresent(m -> io.github.svgbml.minepather.core.physics.MoveRules.current =
                 io.github.svgbml.minepather.core.physics.MoveRules.of(m.getMetadata().getVersion().getFriendlyString()));
+        Config.load();
         ClientTickEvents.START_CLIENT_TICK.register(DRIVER::tick);
         // before 1.19.3 there is no chat event: mixin.ChatMixin calls chat() instead
         //? if >=1.19.3
@@ -82,6 +107,8 @@ public final class MinePatherClient implements ClientModInitializer {
         // no typing: look at a block and press a key
         pathKey = Compat.key("key.minepather.path_look", org.lwjgl.glfw.GLFW.GLFW_KEY_H);
         barrierKey = Compat.key("key.minepather.barriers", org.lwjgl.glfw.GLFW.GLFW_KEY_B);
+        checkpointKey = Compat.key("key.minepather.checkpoint_look", org.lwjgl.glfw.GLFW.GLFW_KEY_C);
+        removeCheckpointKey = Compat.key("key.minepather.checkpoint_remove", org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE);
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             if (exporting != null) exporting.tick(mc);
             while (exportKey.consumeClick()) {
@@ -94,14 +121,21 @@ public final class MinePatherClient implements ClientModInitializer {
                 if (DRIVER.busy()) run("stop");
             }
             while (pathKey.consumeClick()) lookGoal(mc, true);
+            while (checkpointKey.consumeClick()) lookCheckpoint(mc);
+            while (removeCheckpointKey.consumeClick()) removeLastCheckpoint(mc);
             while (barrierKey.consumeClick()) {
                 Barriers.toggle();
                 if (mc.player != null)
                     mc.player.displayClientMessage(Compat.text("Barriers " + (Barriers.on ? "shown" : "hidden")), true);
             }
             Barriers.tick(mc);
+            Coach.tick(mc);
+            Config.tick(mc);
         });
-        HudRenderCallback.EVENT.register((g, tickDelta) -> Screens.hud(new Gfx(g)));
+        HudRenderCallback.EVENT.register((g, tickDelta) -> {
+            Screens.hud(new Gfx(g));
+            Coach.hud(new Gfx(g), Minecraft.getInstance());
+        });
         //? if >=1.21.9 {
         /*net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents.END_MAIN.register(ctx -> PathRender.render(ctx.matrices()));
         *///?} else {
@@ -125,19 +159,31 @@ public final class MinePatherClient implements ClientModInitializer {
 
     private static void commands(com.mojang.brigadier.CommandDispatcher<FabricClientCommandSource> dispatcher) {
         var pk = literal("pk");
+        var toggle = literal("toggle").executes(c -> {
+            for (Toggle t : TOGGLES)
+                c.getSource().sendFeedback(Compat.text("[MinePather] " + t.name() + ": " + (t.get().test(DRIVER.settings) ? "on" : "off") + " (" + t.what() + ")"));
+            return 1;
+        });
+        for (Toggle t : TOGGLES)
+            toggle.then(literal(t.name()).executes(c -> toggle(c.getSource(), t, !t.get().test(DRIVER.settings)))
+                    .then(argument("on", BoolArgumentType.bool()).executes(c -> toggle(c.getSource(), t, BoolArgumentType.getBool(c, "on")))));
+        pk.then(toggle);
         dispatcher.register(pk
                 .executes(MinePatherClient::help)
                 .then(literal("help").executes(MinePatherClient::help))
                 .then(literal("path")
                         .then(literal("clear").executes(c -> {
-                            DRIVER.stop("path cleared");
+                            DRIVER.clearPath(); // only the drawn path: a goto runs on (#stop ends that)
+                            c.getSource().sendFeedback(Compat.text("[MinePather] path cleared"));
                             return 1;
                         }))
+                        .then(literal("waypoint").then(argument("name", StringArgumentType.greedyString())
+                                .suggests(MinePatherClient::waypointNames).executes(c -> toWaypoint(c, true))))
                         .then(argument("x", IntegerArgumentType.integer())
                                 .then(argument("y_or_z", IntegerArgumentType.integer())
                                         .executes(c -> gotoTop(c, i(c, "x"), i(c, "y_or_z"), true))
                                         .then(argument("z", IntegerArgumentType.integer()).executes(c -> {
-                                            DRIVER.preview(new Goal(i(c, "x"), i(c, "y_or_z"), i(c, "z")));
+                                            DRIVER.preview(new Goal(i(c, "x"), i(c, "y_or_z"), i(c, "z")), Messages.Source.COMMAND);
                                             return 1;
                                         })))))
                 .then(literal("checkpoint")
@@ -148,6 +194,11 @@ public final class MinePatherClient implements ClientModInitializer {
                             LocalPlayer p = player(c);
                             return addCheckpoint(c, new Goal(Compat.blockX(p), Compat.blockY(p), Compat.blockZ(p)));
                         }))
+                        .then(literal("waypoint").then(argument("name", StringArgumentType.greedyString())
+                                .suggests(MinePatherClient::waypointNames).executes(c -> {
+                                    Goal g = waypointGoal(c);
+                                    return g == null ? 0 : addCheckpoint(c, g);
+                                })))
                         .then(literal("list").executes(MinePatherClient::listCheckpoints))
                         .then(literal("clear").executes(c -> {
                             DRIVER.checkpoints.clear();
@@ -164,10 +215,15 @@ public final class MinePatherClient implements ClientModInitializer {
                             c.getSource().sendFeedback(Compat.text("[MinePather] removed checkpoint " + n + ": " + removed));
                             return 1;
                         }))))
+                .then(literal("waypoints").executes(MinePatherClient::listWaypoints))
                 .then(literal("stop").executes(c -> {
                     DRIVER.stop("stopped");
+                    Messages.clear(); // the leftover lines of the run go too
                     return 1;
                 }))
+                .then(literal("coach").executes(c -> coach(c.getSource(), !Coach.on))
+                        .then(argument("on", BoolArgumentType.bool())
+                                .executes(c -> coach(c.getSource(), BoolArgumentType.getBool(c, "on")))))
                 .then(literal("barriers").executes(c -> barriers(c.getSource(), !Barriers.on))
                         .then(argument("on", BoolArgumentType.bool())
                                 .executes(c -> barriers(c.getSource(), BoolArgumentType.getBool(c, "on")))))
@@ -176,6 +232,10 @@ public final class MinePatherClient implements ClientModInitializer {
                     c.getSource().sendFeedback(Compat.text("[MinePather] ignore fall damage: " + DRIVER.settings.ignoreFallDamage));
                     return 1;
                 })))
+                .then(literal("falldamage").executes(c -> fallDamage(c, -1))
+                        .then(argument("health", IntegerArgumentType.integer(0, 20)).executes(c -> fallDamage(c, i(c, "health")))))
+                .then(literal("minhealth").executes(c -> minHealth(c, -1))
+                        .then(argument("health", IntegerArgumentType.integer(1, 20)).executes(c -> minHealth(c, i(c, "health")))))
                 .then(literal("difficulty").executes(c -> {
                     c.getSource().sendFeedback(Compat.text("[MinePather] difficulty " + DRIVER.settings.difficulty + " of "
                             + PlanSettings.MAX_DIFFICULTY + " (" + PlanSettings.MAX_DIFFICULTY + ": fastest route, however hard; 0: easy jumps even if much longer)"));
@@ -188,6 +248,8 @@ public final class MinePatherClient implements ClientModInitializer {
                     return 1;
                 })))
                 .then(literal("hitboxes").executes(MinePatherClient::hitboxes))
+                .then(literal("forget").executes(c -> forget(c, false))
+                        .then(literal("here").executes(c -> forget(c, true))))
                 .then(literal("export")
                         .then(literal("cancel").executes(c -> {
                             if (exporting == null) {
@@ -227,13 +289,86 @@ public final class MinePatherClient implements ClientModInitializer {
         chat(PREFIX + command);
     }
 
-    /** Runs "#path 1 2 3" as "/pk path 1 2 3" on the client. Returns false so the message isn't sent. */
     private static int barriers(FabricClientCommandSource source, boolean on) {
         if (Barriers.on != on) Barriers.toggle();
         source.sendFeedback(Compat.text("[MinePather] show barriers: " + on));
         return 1;
     }
 
+    private static int toggle(FabricClientCommandSource source, Toggle t, boolean on) {
+        t.set().accept(DRIVER.settings, on);
+        source.sendFeedback(Compat.text("[MinePather] " + t.label() + ": " + (on ? "on" : "off") + " (" + t.what() + ")"));
+        return 1;
+    }
+
+    private static int coach(FabricClientCommandSource source, boolean on) {
+        Coach.on = on;
+        source.sendFeedback(Compat.text("[MinePather] coach: " + on + (on ? " (keys to press and a ghost running ahead, on a path #path draws)" : "")));
+        return 1;
+    }
+
+    private static int listWaypoints(CommandContext<FabricClientCommandSource> c) {
+        var all = Waypoints.all(Minecraft.getInstance());
+        if (all.isEmpty()) {
+            c.getSource().sendFeedback(Compat.text("[MinePather] no waypoints of Xaero's Minimap or JourneyMap for this world and dimension"));
+            return 1;
+        }
+        StringBuilder sb = new StringBuilder("[MinePather] waypoints here (#path waypoint <name>, #checkpoint waypoint <name>):");
+        for (var w : all) sb.append("\n").append(w);
+        c.getSource().sendFeedback(Compat.text(sb.toString()));
+        return 1;
+    }
+
+    private static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> waypointNames(
+            CommandContext<FabricClientCommandSource> c, com.mojang.brigadier.suggestion.SuggestionsBuilder b) {
+        return net.minecraft.commands.SharedSuggestionProvider.suggest(
+                Waypoints.all(Minecraft.getInstance()).stream().map(Waypoints.Waypoint::name).toList(), b);
+    }
+
+    /** The goal of the waypoint named in the command, or null (with the reason said) when there is none. */
+    private static Goal waypointGoal(CommandContext<FabricClientCommandSource> c) {
+        Minecraft mc = Minecraft.getInstance();
+        String name = StringArgumentType.getString(c, "name");
+        Waypoints.Waypoint w = Waypoints.find(mc, name);
+        if (w == null) {
+            c.getSource().sendError(Compat.text("[MinePather] no waypoint called " + name + " here (#waypoints lists them)"));
+            return null;
+        }
+        Goal g = Waypoints.goal(mc, w);
+        if (g == null) c.getSource().sendError(Compat.text("[MinePather] " + w.name() + " has no height and its chunk isn't loaded; come closer"));
+        return g;
+    }
+
+    /** #path waypoint (preview) or #goto waypoint. */
+    private static int toWaypoint(CommandContext<FabricClientCommandSource> c, boolean preview) {
+        Goal g = waypointGoal(c);
+        if (g == null) return 0;
+        DRIVER.preview(g, Messages.Source.COMMAND);
+        return 1;
+    }
+
+    /** Sets (or, with -1, shows) the fall damage one drop may cost, in half-hearts. */
+    private static int fallDamage(CommandContext<FabricClientCommandSource> c, int health) {
+        if (health >= 0) DRIVER.settings.maxFallDamagePerJump = health;
+        int d = DRIVER.settings.maxFallDamagePerJump;
+        c.getSource().sendFeedback(Compat.text("[MinePather] fall damage per drop: " + (d == 0 ? "none" : "up to " + hearts(d))
+                + (DRIVER.settings.ignoreFallDamage ? " (ignorefall is on, so any drop is taken)" : "")));
+        return 1;
+    }
+
+    /** Sets (or, with -1, shows) the health a drop must leave, in half-hearts. */
+    private static int minHealth(CommandContext<FabricClientCommandSource> c, int health) {
+        if (health >= 0) DRIVER.settings.minHealth = health;
+        c.getSource().sendFeedback(Compat.text("[MinePather] a drop never leaves less than " + hearts(DRIVER.settings.minHealth)));
+        return 1;
+    }
+
+    /** Health in half-hearts as the game counts it, with the hearts: "3 (1.5 hearts)". */
+    static String hearts(int health) {
+        return health + " (" + (health % 2 == 0 ? String.valueOf(health / 2) : health / 2 + ".5") + (health == 2 ? " heart)" : " hearts)");
+    }
+
+    /** Runs "#path 1 2 3" as "/pk path 1 2 3" on the client. Returns false so the message isn't sent. */
     public static boolean chat(String message) {
         if (!message.startsWith(PREFIX)) return true;
         Minecraft mc = Minecraft.getInstance();
@@ -281,8 +416,10 @@ public final class MinePatherClient implements ClientModInitializer {
             c.getSource().sendError(Compat.text("[MinePather] that chunk isn't loaded, so give a height: <x> <y> <z>"));
             return 0;
         }
-        Goal g = new Goal(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z), z);
-        DRIVER.preview(g);
+        // the feet stand in the top block itself when it is lower than a full one (a slab, farmland, a path)
+        var feet = feetOn(level, new net.minecraft.core.BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 1, z));
+        Goal g = new Goal(x, feet.getY(), z);
+        DRIVER.preview(g, Messages.Source.COMMAND);
         return 1;
     }
 
@@ -295,11 +432,35 @@ public final class MinePatherClient implements ClientModInitializer {
         if (mc.player == null || mc.level == null || mc.screen != null) return;
         Goal g = lookedAt(mc);
         if (g == null) {
-            mc.player.displayClientMessage(Compat.text("[MinePather] not looking at a block (within "
-                    + (int) LOOK_REACH + " blocks, in loaded chunks)"), true);
+            Messages.show("Not looking at a block (within " + (int) LOOK_REACH + " blocks, in loaded chunks)", Screens.GREY, Messages.KEY);
             return;
         }
-        DRIVER.preview(g);
+        // started with a key: the run reports on screen only
+        DRIVER.preview(g, Messages.Source.KEY);
+    }
+
+    /** Adds a checkpoint on the block the player looks at, and says so on screen. */
+    private static void lookCheckpoint(Minecraft mc) {
+        if (mc.player == null || mc.level == null || mc.screen != null) return;
+        Goal g = lookedAt(mc);
+        if (g == null) {
+            Messages.show("Not looking at a block (within " + (int) LOOK_REACH + " blocks, in loaded chunks)", Screens.GREY, Messages.KEY);
+            return;
+        }
+        DRIVER.checkpoints.add(g);
+        Messages.show("Checkpoint " + DRIVER.checkpoints.size() + " added: " + g, Screens.WHITE, Messages.KEY);
+    }
+
+    /** Removes the last checkpoint, and says so on screen. */
+    private static void removeLastCheckpoint(Minecraft mc) {
+        if (mc.player == null || mc.screen != null) return;
+        int n = DRIVER.checkpoints.size();
+        if (n == 0) {
+            Messages.show("No checkpoints to remove", Screens.GREY, Messages.KEY);
+            return;
+        }
+        Goal removed = DRIVER.checkpoints.remove(n - 1);
+        Messages.show("Checkpoint " + n + " removed: " + removed, Screens.WHITE, Messages.KEY);
     }
 
     /**
@@ -349,6 +510,21 @@ public final class MinePatherClient implements ClientModInitializer {
 
     private static LocalPlayer player(CommandContext<FabricClientCommandSource> c) {
         return c.getSource().getPlayer();
+    }
+
+    /** How far around the player #forget here reaches, in blocks. */
+    static final int FORGET_RADIUS = 16;
+
+    /** #forget: clears the route memory of this world and dimension; with here, only the sections near the player. */
+    private static int forget(CommandContext<FabricClientCommandSource> c, boolean here) {
+        var memory = Memory.current();
+        if (memory == null) return 0;
+        LocalPlayer p = player(c);
+        int n = here ? memory.forgetNear(p.getX(), p.getY(), p.getZ(), FORGET_RADIUS) : memory.forget();
+        Memory.save();
+        c.getSource().sendFeedback(Compat.text("[MinePather] forgot " + n + " remembered section" + (n == 1 ? "" : "s")
+                + (here ? " within " + FORGET_RADIUS + " blocks of you" : " in this world (" + Compat.dimension(Minecraft.getInstance().level) + ")")));
+        return 1;
     }
 
     /** Checks the built-in shape library against every block state and writes .minecraft/minepather/hitboxes.txt. */
@@ -449,6 +625,7 @@ public final class MinePatherClient implements ClientModInitializer {
             }
             exporting = null;
             MapFile m = builder.finish();
+            m.mc = io.github.svgbml.minepather.core.physics.MoveRules.current.version; // the lab plans with these rules
             m.player = player;
             m.commands = Snapshot.commands(level, box);
             Path file = FabricLoader.getInstance().getGameDir().resolve("minepather").resolve("exports")

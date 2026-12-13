@@ -23,6 +23,45 @@ public final class PlanArea {
      */
     public static final int ROUTE_SPAN = 2 * PlanSettings.RADIUS;
 
+    /**
+     * How far #path (the whole route found before moving) looks from the player, sideways. The client holds the
+     * world only as far as its render distance; #path copies what lies between player and goal, so this is a limit on
+     * that copy (a route there takes a second or so to copy at most).
+     */
+    public static final int PREVIEW_REACH = 256;
+    /**
+     * Room #path leaves around player, checkpoints and goal for a way round: the only bridge over a river, or the end
+     * of a cliff, can be well off the straight line. With 48 (AREA_MARGIN, as a goto's boxes use) one in ten of short
+     * routes over generated terrain had no way in the box; a goto finds those by walking and looking again.
+     */
+    public static final int PREVIEW_MARGIN = 96;
+    /** Blocks copied past the sides of the #path box: a player at its edge still bumps into what stands just past it. */
+    public static final int PREVIEW_SKIN = 2;
+
+    /**
+     * The box #path searches, as map bounds: around the player at (px, py, pz) and every leg with {@link #PREVIEW_MARGIN};
+     * null when a leg lies more than {@link #PREVIEW_REACH} from the player sideways or PlanSettings.HEIGHT up or
+     * down. Even a leg at that reach keeps half the margin past it (a way in from its far side). The world copied for it must hold {@link #PREVIEW_SKIN} more blocks on each side, and every column
+     * up to its top: a hill cut off at the top of the box is a floor that isn't there, and a route found over it
+     * walks into the hill. The bounds handed to the search then reach that top too (the box's own top, 16 above
+     * player and goal, kept the rough map from every way over a higher ridge).
+     */
+    public static int[] preview(int px, int py, int pz, List<Goal> legs) {
+        int m = PREVIEW_MARGIN, r = PREVIEW_REACH + PREVIEW_MARGIN / 2, h = PlanSettings.HEIGHT;
+        int x1 = px, y1 = py, z1 = pz, x2 = px, y2 = py, z2 = pz;
+        for (Goal l : legs) {
+            if (Math.abs(l.x() - px) > PREVIEW_REACH || Math.abs(l.z() - pz) > PREVIEW_REACH || Math.abs(l.y() - py) > h) return null;
+            x1 = Math.min(x1, l.x());
+            y1 = Math.min(y1, l.y());
+            z1 = Math.min(z1, l.z());
+            x2 = Math.max(x2, l.x());
+            y2 = Math.max(y2, l.y());
+            z2 = Math.max(z2, l.z());
+        }
+        return new int[]{Math.max(x1 - m, px - r), Math.max(y1 - 24, py - h), Math.max(z1 - m, pz - r),
+                Math.min(x2 + m, px + r), Math.min(y2 + 16, py + h), Math.min(z2 + m, pz + r)};
+    }
+
     /** The box around player and goal with margin m, at most RADIUS from the player, clipped to the map bounds mb. */
     public static int[] around(int[] mb, PlayerSim p, Goal g, int m) {
         int px = (int) Math.floor(p.x), py = (int) Math.floor(p.y), pz = (int) Math.floor(p.z);

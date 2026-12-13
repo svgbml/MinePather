@@ -1,0 +1,78 @@
+# Every night: every jump course station 10 times. Fails when a station that should be made falls short of 10 of
+# 10, or when a control (built to fail) is made. Skipped when nothing was committed in the last day; start it by
+# hand under Actions > Nightly course run > Run workflow.
+name: Nightly course run
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  course:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      # stations that already fall short; any other station below 10 of 10 fails the run
+      KNOWN_SHORT: 25-neo-3
+    steps:
+      - uses: actions/checkout@v7
+      - name: Anything new?
+        id: new
+        run: |
+          age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
+          if [ "${{ github.event_name }}" = schedule ] && [ "$age" -gt 90000 ]; then
+            echo "no commit in the last day: skipped"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v6
+        if: steps.new.outputs.run == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+        if: steps.new.outputs.run == 'true'
+      - name: Course run, 10 attempts per station
+        if: steps.new.outputs.run == 'true'
+        # core on its own (no Minecraft set-up); its runs are then logged in core/docs/
+        run: |
+          chmod +x gradlew
+          echo "rootProject.name = 'core'" > core/settings.gradle
+          ./gradlew -p core -q run --args="course run --trials 10" | tee course-run.txt
+      - name: Check the success rates
+        if: steps.new.outputs.run == 'true'
+        run: |
+          python3 - course-run.txt <<'EOF'
+          import os, sys
+          known = set(os.environ.get('KNOWN_SHORT', '').split())
+          rows = bad = 0
+          for line in open(sys.argv[1], encoding='utf-8'):
+              cells = [c.strip() for c in line.strip().strip('|').split('|')]
+              if not line.startswith('| ') or len(cells) != 4 or not cells[1].isdigit():
+                  continue
+              name, tried, made, result = cells
+              rows += 1
+              if result.startswith('MADE'):
+                  print(f'::error::control {name} was made {made} of {tried} times')
+                  bad += 1
+              elif result.endswith('%') and name != '**total**' and made != tried:
+                  if name in known:
+                      print(f'{name}: {made} of {tried} (known)')
+                  else:
+                      print(f'::error::{name}: made {made} of {tried}')
+                      bad += 1
+          if rows == 0:
+              print('::error::no result table in the output')
+              bad += 1
+          print(f'{rows} rows, {bad} problem(s)')
+          sys.exit(1 if bad else 0)
+          EOF
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.new.outputs.run == 'true'
+        with:
+          name: course-run
+          path: |
+            course-run.txt
+            core/docs/lab-log/

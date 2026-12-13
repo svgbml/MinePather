@@ -1,6 +1,7 @@
 package io.github.svgbml.minepather;
 
 import io.github.svgbml.minepather.core.io.MapFile;
+import io.github.svgbml.minepather.core.memory.Section;
 import io.github.svgbml.minepather.core.physics.Inputs;
 import io.github.svgbml.minepather.core.physics.PlayerSim;
 import io.github.svgbml.minepather.core.plan.Goal;
@@ -9,12 +10,9 @@ import io.github.svgbml.minepather.core.plan.PlanSettings;
 import io.github.svgbml.minepather.core.plan.Planner;
 import io.github.svgbml.minepather.core.world.World;
 import net.minecraft.core.BlockPos;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.Pose;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -46,12 +44,18 @@ final class Driver {
     /** What the HUD shows: "going to 1 2 3" or the course name, and how many legs this run has. */
     private String title = "";
     private int legsTotal;
+    /** How the current goto or #path was started, which says where its messages go (see Messages). */
+    private Messages.Source from = Messages.Source.COMMAND;
 
     /** Show-path-only mode (#path): the search for the whole route, then the route it found, drawn and not walked. */
     private CompletableFuture<java.util.List<double[]>> previewing;
     private java.util.concurrent.atomic.AtomicBoolean previewStop = new java.util.concurrent.atomic.AtomicBoolean();
     private java.util.List<double[]> shownPath;
+    /** The keys of the shown path, one a step (from point i to i + 1), for the coach; and those of the search. */
+    private java.util.List<Inputs> shownKeys, previewKeys;
     private java.util.List<Goal> shownGoals = java.util.List.of();
+    /** The world the goto or the shown path belongs to; null when there is neither, so no old world is held. */
+    private Object inLevel;
 
     boolean active() {
         return goal != null;
@@ -72,6 +76,15 @@ final class Driver {
         return plan == null ? null : plan.predicted();
     }
 
+    /** The path #path found, drawn and not walked, or null. */
+    java.util.List<double[]> shownPath() {
+        return shownPath;
+    }
+
+    java.util.List<Inputs> shownKeys() {
+        return shownKeys;
+    }
+
     /** The first point of {@link #pathToDraw} still ahead of the player. */
     int pathFrom() {
         return shownPath != null || plan == null ? 0 : Math.max(0, index - 1);
@@ -88,6 +101,30 @@ final class Driver {
 
     String title() {
         return title;
+    }
+
+    /** The remembered sections that applied when the goals to draw were planned for; drawn as a faint line. */
+    java.util.List<Section> memoryToDraw() {
+        io.github.svgbml.minepather.core.memory.RouteMemory m = Memory.current();
+        if (m == null) return java.util.List.of();
+        java.util.List<Section> out = new java.util.ArrayList<>();
+        for (Goal g : goalsToDraw())
+            for (Section s : m.applied(new Section.Pos(g.x(), g.y(), g.z()))) if (!out.contains(s)) out.add(s);
+        return out;
+    }
+
+    private java.util.List<double[]> usedPath;
+    private boolean used;
+
+    /** Whether the line drawn (the plan being played or the shown path) leans on a remembered section. */
+    boolean usedMemory() {
+        java.util.List<double[]> path = pathToDraw();
+        if (path == null) return false;
+        if (path != usedPath) {
+            usedPath = path;
+            used = io.github.svgbml.minepather.core.memory.RouteMemory.follows(path, memoryToDraw());
+        }
+        return used;
     }
 
     /** 1-based number of the leg being walked now. */
@@ -115,7 +152,12 @@ final class Driver {
 
 
     void stop(String why) {
-        if (busy()) say(why);
+        stop(why, false);
+    }
+
+    /** With failed, the message shows in red and stays longer. */
+    private void stop(String why, boolean failed) {
+        if (busy()) Messages.say(from, why, failed);
         clearPath();
         stopQuietly();
     }
@@ -124,7 +166,9 @@ final class Driver {
      * Finds the route to g (through the checkpoints) the way a goto would run it, by playing every plan in the
      * physics instead of the game, and draws it. The player doesn't move.
      */
-    void preview(Goal g) {
+    void preview(Goal g, Messages.Source from) {
+        this.from = from;
+        Messages.clear();
         stopQuietly();
         clearPath();
         Minecraft mc = Minecraft.getInstance();
@@ -132,26 +176,32 @@ final class Driver {
         if (p == null || mc.level == null) return;
         java.util.List<Goal> legs = new java.util.ArrayList<>(checkpoints);
         legs.add(g);
-        int px = Compat.blockX(p), py = Compat.blockY(p), pz = Compat.blockZ(p), m = PlanSettings.AREA_MARGIN;
-        int x1 = px, y1 = py, z1 = pz, x2 = px, y2 = py, z2 = pz;
-        for (Goal l : legs) {
-            x1 = Math.min(x1, l.x());
-            y1 = Math.min(y1, l.y());
-            z1 = Math.min(z1, l.z());
-            x2 = Math.max(x2, l.x());
-            y2 = Math.max(y2, l.y());
-            z2 = Math.max(z2, l.z());
+        int px = Compat.blockX(p), py = Compat.blockY(p), pz = Compat.blockZ(p);
+        int[] box = io.github.svgbml.minepather.core.plan.PlanArea.preview(px, py, pz, legs);
+        if (box == null) {
+            fail("too far for #path: it looks at most " + io.github.svgbml.minepather.core.plan.PlanArea.PREVIEW_REACH
+                    + " blocks from you" + (checkpoints.isEmpty() ? "" : ", checkpoints included"));
+            return;
         }
-        Snapshot snap = new Snapshot(mc.level, Math.max(x1 - m, px - RADIUS), Math.max(y1 - 24, py - PlanSettings.HEIGHT),
-                Math.max(z1 - m, pz - RADIUS), Math.min(x2 + m, px + RADIUS), Math.min(y2 + 16, py + PlanSettings.HEIGHT),
-                Math.min(z2 + m, pz + RADIUS));
-        PlayerSim start = toSim(snap, p);
+        for (Goal l : legs)
+            if (!mc.level.hasChunk(l.x() >> 4, l.z() >> 4)) {
+                fail("can't find a path to " + l + ": its chunk isn't loaded");
+                return;
+            }
+        int k = io.github.svgbml.minepather.core.plan.PlanArea.PREVIEW_SKIN;
+        Snapshot snap = new Snapshot(mc.level, box[0] - k, box[1], box[2] - k, box[3] + k, box[4], box[5] + k, null, java.util.Set.of(), true);
+        int[] mb = {box[0], Math.max(box[1], snap.bounds[1]), box[2], box[3], snap.bounds[4], box[5]};
+        PlayerSim start = PlayerState.toSim(snap, p);
         PlanSettings s = settings.copy();
+        s.memory = Memory.current();
         java.util.concurrent.atomic.AtomicBoolean cancelled = previewStop;
+        inLevel = mc.level;
         shownGoals = legs;
         title = "path to " + g;
+        java.util.List<Inputs> keys = new java.util.ArrayList<>();
+        previewKeys = keys;
         previewing = CompletableFuture.supplyAsync(() -> io.github.svgbml.minepather.core.lab.Lab.preview(
-                snap.world, snap.bounds, start, legs, s, cancelled::get), worker);
+                snap.world, mb, start, legs, s, cancelled::get, keys), worker);
         say("finding a path to " + g + (checkpoints.isEmpty() ? "" : " via " + checkpoints.size() + " checkpoint(s)") + ", without walking it");
     }
 
@@ -161,90 +211,74 @@ final class Driver {
         try {
             path = previewing.join();
         } catch (RuntimeException e) {
-            say("path search failed: " + e.getMessage());
+            fail("path search failed: " + e.getMessage());
             clearPath();
             return;
         }
         previewing = null;
+        Memory.save(); // the search may have dropped stale sections
         shownPath = path;
+        shownKeys = previewKeys;
         Goal g = shownGoals.get(shownGoals.size() - 1);
         double[] end = path.get(path.size() - 1);
         boolean made = (int) Math.floor(end[0]) == g.x() && (int) Math.floor(end[1]) == g.y() && (int) Math.floor(end[2]) == g.z();
         String time = String.format(java.util.Locale.ROOT, "%.1f s", (path.size() - 1) / 20.0);
         if (made) {
-            say("path to " + g + " found: " + time + " of running. #path clear hides it");
+            say("path to " + g + " found: " + time + " of running. #path clear hides it" + usedTag());
             toast("Path found", time + " of running to " + g);
         } else {
-            say("no whole path to " + g + "; the line shows how far it got (" + time + ")");
+            fail("no whole path to " + g + "; the line shows how far it got (" + time + ")");
             toast("No whole path", "Shown as far as it got");
         }
     }
 
-    private void clearPath() {
+    private String usedTag() {
+        return usedMemory() ? " · used memory" : "";
+    }
+
+    /** Hides the shown path and stops its search; a goto runs on (#path clear). */
+    void clearPath() {
         previewStop.set(true);
         previewStop = new java.util.concurrent.atomic.AtomicBoolean();
         previewing = null;
         shownPath = null;
+        shownKeys = null;
         shownGoals = java.util.List.of();
+        if (goal == null) inLevel = null;
     }
 
     private void stopQuietly() {
         goal = null;
         route.clear();
         plan = null;
+        if (previewing == null && shownPath == null) inLevel = null;
     }
 
 
     void tick(Minecraft mc) {
+        LocalPlayer p = mc.player;
+        if (busy() && (p == null || mc.level == null || mc.level != inLevel)) {
+            // disconnected, or through a portal or to another server: what is shown or walked belongs to the old
+            // world (no message without a player to show it)
+            stop("stopped: world changed", true);
+            return;
+        }
         if (previewing != null && previewing.isDone()) previewDone();
     }
 
 
-    static PlayerSim toSim(Snapshot snap, LocalPlayer p) {
-        PlayerSim s = new PlayerSim(snap.world, p.getX(), p.getY(), p.getZ(), Compat.yaw(p));
-        s.vx = p.getDeltaMovement().x;
-        s.vy = p.getDeltaMovement().y;
-        s.vz = p.getDeltaMovement().z;
-        s.onGround = Compat.onGround(p);
-        s.sprinting = p.isSprinting();
-        s.airSprint = s.sprinting; // what old versions read for air acceleration next tick
-        s.fallDistance = (float) p.fallDistance;
-        s.horizontalCollision = p.horizontalCollision;
-        s.speed = p.getSpeed();
-        s.pose = p.getPose() == Pose.CROUCHING ? PlayerSim.Pose.CROUCHING
-                : p.getPose() == Pose.SWIMMING ? PlayerSim.Pose.SWIMMING : PlayerSim.Pose.STANDING;
-        s.crouching = p.isCrouching();
-        s.sneakKey = p.isShiftKeyDown();
-        s.speedEffect = level(p, "speed");
-        s.slowness = level(p, "slowness");
-        s.jumpBoost = level(p, "jump_boost");
-        s.slowFalling = Compat.effect(p, "slow_falling") != null;
-        s.blind = Compat.effect(p, "blindness") != null;
-        s.speedTicks = ticks(p, "speed");
-        s.slownessTicks = ticks(p, "slowness");
-        s.jumpTicks = ticks(p, "jump_boost");
-        s.blindTicks = ticks(p, "blindness");
-        return s;
-    }
-
-    /** Ticks left of an effect, -1 for good (or none). */
-    private static int ticks(LocalPlayer p, String effect) {
-        var inst = Compat.effect(p, effect);
-        return inst == null || Compat.infinite(inst) ? -1 : inst.getDuration();
-    }
-
-    private static int level(LocalPlayer p, String effect) {
-        var inst = Compat.effect(p, effect);
-        return inst == null ? 0 : inst.getAmplifier() + 1;
-    }
 
 
     static void toast(String title, String msg) {
         Compat.toast(title, msg);
     }
 
-    static void say(String msg) {
-        LocalPlayer p = Minecraft.getInstance().player;
-        if (p != null) p.displayClientMessage(Compat.text("[MinePather] " + msg), false);
+    /** A run message: in chat and on screen for a typed command, on screen only for a key (see Messages). */
+    private void say(String msg) {
+        Messages.say(from, msg, false);
+    }
+
+    private void fail(String msg) {
+        Messages.say(from, msg, true);
     }
 }
