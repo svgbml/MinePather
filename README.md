@@ -10,20 +10,20 @@ Pick the jar for your Minecraft version. Each jar is built against the newest ve
 
 | Minecraft | Download |
 |---|---|
-| 1.21.11 | [minepather-0.4.0-mc1.21.11.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.0/minepather-0.4.0-mc1.21.11.jar) |
-| 1.21.9 – 1.21.10 | [minepather-0.4.0-mc1.21.10.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.0/minepather-0.4.0-mc1.21.10.jar) |
-| 1.21.6 – 1.21.8 | [minepather-0.4.0-mc1.21.8.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.0/minepather-0.4.0-mc1.21.8.jar) |
-| 1.21.5 | [minepather-0.4.0-mc1.21.5.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.0/minepather-0.4.0-mc1.21.5.jar) |
-| 1.21.4 | [minepather-0.4.0-mc1.21.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.0/minepather-0.4.0-mc1.21.4.jar) |
-| 1.21 – 1.21.1 | [minepather-0.4.0-mc1.21.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.0/minepather-0.4.0-mc1.21.1.jar) |
-| 1.20.5 – 1.20.6 | [minepather-0.4.0-mc1.20.6.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.0/minepather-0.4.0-mc1.20.6.jar) |
-| 1.20.3 – 1.20.4 | [minepather-0.4.0-mc1.20.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.0/minepather-0.4.0-mc1.20.4.jar) |
-| 1.20 – 1.20.1 | [minepather-0.4.0-mc1.20.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.0/minepather-0.4.0-mc1.20.1.jar) |
-| 1.19.4 | [minepather-0.4.0-mc1.19.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.0/minepather-0.4.0-mc1.19.4.jar) |
-| 1.19.1 – 1.19.2 | [minepather-0.4.0-mc1.19.2.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.0/minepather-0.4.0-mc1.19.2.jar) |
-| 1.18 – 1.18.2 | [minepather-0.4.0-mc1.18.2.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.0/minepather-0.4.0-mc1.18.2.jar) |
-| 1.17 – 1.17.1 | [minepather-0.4.0-mc1.17.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.0/minepather-0.4.0-mc1.17.1.jar) |
-| 1.16.4 – 1.16.5 | [minepather-0.4.0-mc1.16.5.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.0/minepather-0.4.0-mc1.16.5.jar) |
+| 1.21.11 | [minepather-0.4.1-mc1.21.11.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.21.11.jar) |
+| 1.21.9 – 1.21.10 | [minepather-0.4.1-mc1.21.10.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.21.10.jar) |
+| 1.21.6 – 1.21.8 | [minepather-0.4.1-mc1.21.8.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.21.8.jar) |
+| 1.21.5 | [minepather-0.4.1-mc1.21.5.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.21.5.jar) |
+| 1.21.4 | [minepather-0.4.1-mc1.21.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.21.4.jar) |
+| 1.21 – 1.21.1 | [minepather-0.4.1-mc1.21.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.21.1.jar) |
+| 1.20.5 – 1.20.6 | [minepather-0.4.1-mc1.20.6.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.20.6.jar) |
+| 1.20.3 – 1.20.4 | [minepather-0.4.1-mc1.20.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.20.4.jar) |
+| 1.20 – 1.20.1 | [minepather-0.4.1-mc1.20.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.20.1.jar) |
+| 1.19.4 | [minepather-0.4.1-mc1.19.4.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.19.4.jar) |
+| 1.19.1 – 1.19.2 | [minepather-0.4.1-mc1.19.2.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.19.2.jar) |
+| 1.18 – 1.18.2 | [minepather-0.4.1-mc1.18.2.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.18.2.jar) |
+| 1.17 – 1.17.1 | [minepather-0.4.1-mc1.17.1.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.17.1.jar) |
+| 1.16.4 – 1.16.5 | [minepather-0.4.1-mc1.16.5.jar](https://github.com/svgbml/MinePather/releases/download/v0.4.1/minepather-0.4.1-mc1.16.5.jar) |
 
 1. Install [Fabric Loader](https://fabricmc.net/use/installer/) for your Minecraft version with the official launcher (or make a Fabric instance in Prism, Modrinth App or CurseForge).
 2. Download [Fabric API](https://modrinth.com/mod/fabric-api) for the same version and put it in the `mods` folder (`%APPDATA%\.minecraft\mods` for the official launcher).
