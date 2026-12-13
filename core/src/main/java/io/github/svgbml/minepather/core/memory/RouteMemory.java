@@ -28,6 +28,8 @@ public final class RouteMemory {
     private final List<Section> sections = new ArrayList<>();
     private int lastRoute;
     private boolean changed;
+    /** The sections of the route #path last showed: used like the walked ones but never written (see {@link #addShown}). */
+    private final List<Section> shown = new ArrayList<>();
     /** The sections that applied lately, per goal (see {@link #noteApplied}); the oldest goals make room. */
     private final Map<Pos, List<Section>> applied = new LinkedHashMap<>() {
         @Override
@@ -58,8 +60,27 @@ public final class RouteMemory {
             sections.add(t);
             out.add(t);
         }
+        shown.retainAll(sections);
         changed = true;
         return out;
+    }
+
+    /**
+     * Adds the route #path found and showed, so the #goto after it plans along it. It isn't walked yet, so it stays
+     * out of the file: the next shown route replaces it, and walking it replaces it with the walked sections.
+     * Sections that overlap one already remembered are left out. Returns the sections added.
+     */
+    public synchronized List<Section> addShown(List<Section> route) {
+        sections.removeAll(shown);
+        shown.clear();
+        int id = ++lastRoute;
+        for (Section s : route) {
+            if (sections.stream().anyMatch(old -> old.kind() == s.kind() && overlaps(s, old))) continue;
+            Section t = s.withRoute(id);
+            sections.add(t);
+            shown.add(t);
+        }
+        return List.copyOf(shown);
     }
 
     /** More than {@link #OVERLAP} of a's positions are within a block of one of b's. */
@@ -78,6 +99,7 @@ public final class RouteMemory {
     public synchronized int forget() {
         int n = sections.size();
         sections.clear();
+        shown.clear();
         changed |= n > 0;
         return n;
     }
@@ -89,12 +111,14 @@ public final class RouteMemory {
             double dx = p.x() + 0.5 - x, dy = p.y() - y, dz = p.z() + 0.5 - z;
             return dx * dx + dy * dy + dz * dz <= r * r;
         }));
+        shown.retainAll(sections);
         changed |= sections.size() != before;
         return before - sections.size();
     }
 
     /** Drops a section whose blocks are gone (see GuideMap). */
     public synchronized void drop(Section s) {
+        shown.remove(s);
         changed |= sections.remove(s);
     }
 
@@ -164,6 +188,7 @@ public final class RouteMemory {
         sb.append("# MinePather route memory: one section per line").append('\n');
         sb.append("# kind number route walked, the block stood on most (x y z), then the positions in walking order").append('\n');
         for (Section s : sections) {
+            if (shown.contains(s)) continue;
             sb.append(s.kind().id).append(' ').append(s.number()).append(' ').append(s.route()).append(' ').append(s.walked())
                     .append(' ').append(s.most());
             for (Pos p : s.at()) sb.append(' ').append(p);

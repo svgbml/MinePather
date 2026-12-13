@@ -28,6 +28,17 @@ class PreviewTest {
     }
 
     @Test
+    void stepsReplayThePreviewToItsEnd() {
+        PlayerSim start = new PlayerSim(FLAT, 0.5, 0, 0.5, 0);
+        List<io.github.svgbml.minepather.core.physics.Inputs> keys = new java.util.ArrayList<>();
+        List<double[]> path = Lab.preview(FLAT, FLAT.bounds(), start, List.of(new Goal(25, 0, 20)), new PlanSettings(), () -> false, keys);
+        var steps = Lab.previewSteps(start, keys);
+        var last = steps.get(steps.size() - 1);
+        assertEquals(java.util.Arrays.stream(block(path.get(path.size() - 1))).boxed().toList(), List.of(last.x(), last.y(), last.z()));
+        assertTrue(steps.stream().allMatch(s -> s.y() == 0), "every step on the flat ground");
+    }
+
+    @Test
     void cancelledStopsAtTheStart() {
         List<double[]> path = Lab.preview(FLAT, FLAT.bounds(), new PlayerSim(FLAT, 0.5, 0, 0.5, 0),
                 List.of(new Goal(25, 0, 20)), new PlanSettings(), () -> true);

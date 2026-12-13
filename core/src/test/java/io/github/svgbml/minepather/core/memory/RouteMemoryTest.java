@@ -46,6 +46,23 @@ class RouteMemoryTest {
     }
 
     @Test
+    void aShownRouteIsUsedButNeverWritten(@TempDir Path dir) throws Exception {
+        RouteMemory m = new RouteMemory();
+        m.add(route(0, 0));
+        List<Section> walked = m.sections();
+        assertTrue(m.addShown(route(0, 1)).isEmpty(), "sections already walked aren't added twice");
+        m.addShown(route(100, 0));
+        assertEquals(6, m.sections().size(), "a newer #path replaces the older shown route");
+        Path f = dir.resolve("m.txt");
+        m.write(f);
+        assertEquals(walked, RouteMemory.read(f).sections());
+        m.add(route(100, 1)); // walking the shown route keeps the walked copy
+        assertEquals(6, m.sections().size());
+        m.write(f);
+        assertEquals(6, RouteMemory.read(f).sections().size());
+    }
+
+    @Test
     void aMissingFileIsAnEmptyMemory(@TempDir Path dir) throws Exception {
         assertTrue(RouteMemory.read(dir.resolve("none.txt")).isEmpty());
     }

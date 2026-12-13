@@ -53,6 +53,8 @@ final class Driver {
     private java.util.List<double[]> shownPath;
     /** The keys of the shown path, one a step (from point i to i + 1), for the coach; and those of the search. */
     private java.util.List<Inputs> shownKeys, previewKeys;
+    /** The sections of the route the search found, for the route memory once it reaches the goal (see addShown). */
+    private java.util.List<Section> previewSections;
     private java.util.List<Goal> shownGoals = java.util.List.of();
     /** The world the goto or the shown path belongs to; null when there is neither, so no old world is held. */
     private Object inLevel;
@@ -203,8 +205,14 @@ final class Driver {
         title = "path to " + g;
         java.util.List<Inputs> keys = new java.util.ArrayList<>();
         previewKeys = keys;
-        previewing = CompletableFuture.supplyAsync(() -> io.github.svgbml.minepather.core.lab.Lab.preview(
-                snap.world, mb, start, legs, s, cancelled::get, keys), worker);
+        java.util.List<Section> sections = new java.util.ArrayList<>();
+        previewSections = sections;
+        previewing = CompletableFuture.supplyAsync(() -> {
+            java.util.List<double[]> path = io.github.svgbml.minepather.core.lab.Lab.preview(snap.world, mb, start, legs, s, cancelled::get, keys);
+            if (!cancelled.get()) sections.addAll(new io.github.svgbml.minepather.core.memory.Sectioner(snap.world).sections(
+                    io.github.svgbml.minepather.core.lab.Lab.previewSteps(start, keys), java.time.LocalDate.now()));
+            return path;
+        }, worker);
         say("finding a path to " + g + (checkpoints.isEmpty() ? "" : " via " + checkpoints.size() + " checkpoint(s)") + ", without walking it");
     }
 
@@ -226,6 +234,7 @@ final class Driver {
         double[] end = path.get(path.size() - 1);
         boolean made = (int) Math.floor(end[0]) == g.x() && (int) Math.floor(end[1]) == g.y() && (int) Math.floor(end[2]) == g.z();
         String time = String.format(java.util.Locale.ROOT, "%.1f s", (path.size() - 1) / 20.0);
+        if (made && Memory.current() != null) Memory.current().addShown(previewSections); // so the #goto after it plans along it
         if (made) {
             say("path to " + g + " found: " + time + " of running. #path clear hides it" + usedTag());
             toast("Path found", time + " of running to " + g);

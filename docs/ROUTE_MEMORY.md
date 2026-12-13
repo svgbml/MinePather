@@ -123,6 +123,7 @@ Before that, run messages move to the screen: anything I start with a key report
 - **Which sections apply:** every section inside the planning area whose end is closer to the goal than its start, by the guide map's own distance with no discount. This is computed per goal, so the same climb can apply to many goals.
 - The forward search is unchanged. Every jump is still found and checked by the physics. The planning cache counts the applicable sections as part of its key, so a guide map built with memory is never reused for a goal without it, or the other way round.
 - `#goto`, `#path` and replans all read memory. Only a `#goto` that reaches its end writes it.
+- The route a `#path` found joins the memory unsaved (`RouteMemory.addShown`), so the `#goto` after it plans along it. The next `#path` replaces it, walking it replaces it with the walked sections, and it is gone when the world is left.
 
 ### Storage
 

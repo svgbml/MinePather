@@ -1,6 +1,7 @@
 package io.github.svgbml.minepather.core.lab;
 
 import io.github.svgbml.minepather.core.io.MapFile;
+import io.github.svgbml.minepather.core.memory.Sectioner;
 import io.github.svgbml.minepather.core.physics.Inputs;
 import io.github.svgbml.minepather.core.physics.MoveRules;
 import io.github.svgbml.minepather.core.physics.PlayerSim;
@@ -209,6 +210,31 @@ public final class Lab {
             if (!g.reached(at) || cancelled.getAsBoolean()) break;
         }
         return path;
+    }
+
+    /**
+     * Replays a preview from its start with its keys and gives the positions stood on, climbed or swum, a tick each,
+     * the way the game's Recorder collects them on a goto: for the route memory (Sectioner).
+     */
+    public static List<Sectioner.Step> previewSteps(PlayerSim start, List<Inputs> inputs) {
+        PlayerSim at = start.copy();
+        settle(at, 0);
+        List<Sectioner.Step> out = new ArrayList<>();
+        boolean airborne = false, jumped = false;
+        for (Inputs in : inputs) {
+            at.tick(in);
+            boolean climbing = at.onClimbable() && !at.onGround;
+            if (!at.onGround && !climbing && !at.inWater) {
+                if (!airborne) jumped = at.vy > 0;
+                airborne = true;
+                continue;
+            }
+            Sectioner.How how = climbing ? Sectioner.How.CLIMB : at.inWater ? Sectioner.How.SWIM
+                    : airborne && jumped ? Sectioner.How.JUMP : Sectioner.How.WALK;
+            airborne = false;
+            out.add(new Sectioner.Step((int) Math.floor(at.x), (int) Math.floor(at.y), (int) Math.floor(at.z), how));
+        }
+        return out;
     }
 
     /**
