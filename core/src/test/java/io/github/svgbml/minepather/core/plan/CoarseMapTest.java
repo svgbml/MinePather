@@ -23,7 +23,7 @@ class CoarseMapTest {
     @Test
     void theRouteGoesRoundTheWallsEnd() {
         World w = wall(20);
-        Goal g = new Goal(0, 1, 10);
+        Goal.Block g = new Goal.Block(0, 1, 10);
         PlayerSim p = at(w, 0.5, 1, 0.5);
         CoarseMap c = new CoarseMap(w, w.bounds(), g, 3, p);
         double straight = 10, round = 2 * Math.hypot(20, 5);
@@ -44,7 +44,7 @@ class CoarseMapTest {
         // a roof 8 up on a pillar, in the middle of ground going on past the rough map on every side
         World w = new World().fill(-100, 0, -100, 100, 0, 100, "stone");
         w.fill(0, 1, 20, 1, 8, 21, "stone");
-        Goal g = new Goal(0, 9, 20);
+        Goal.Block g = new Goal.Block(0, 9, 20);
         PlayerSim p = at(w, 0.5, 1, 0.5);
         CoarseMap c = new CoarseMap(w, new int[]{-60, -64, -60, 60, 319, 60}, w.bounds(), g, 3, p);
         assertFalse(c.reachesGoal(p));
@@ -60,7 +60,7 @@ class CoarseMapTest {
     void noWayWhenTheWallSpansTheGround() {
         World w = wall(40);
         PlayerSim p = at(w, 0.5, 1, 0.5);
-        CoarseMap c = new CoarseMap(w, w.bounds(), new Goal(0, 1, 10), 3, p);
+        CoarseMap c = new CoarseMap(w, w.bounds(), new Goal.Block(0, 1, 10), 3, p);
         assertFalse(c.reachesGoal(p));
     }
 
@@ -82,18 +82,18 @@ class CoarseMapTest {
         // facing north: the closed panel lies along the door block's south side, so the door block is reached from the north
         World w = door("north", false);
         PlayerSim p = at(w, 0.5, 1, 0.5);
-        assertFalse(new CoarseMap(w, w.bounds(), new Goal(0, 1, 10), 3, p).reachesGoal(p));
-        assertTrue(new CoarseMap(w, w.bounds(), new Goal(0, 1, 5), 3, p).reachesGoal(p));
+        assertFalse(new CoarseMap(w, w.bounds(), new Goal.Block(0, 1, 10), 3, p).reachesGoal(p));
+        assertTrue(new CoarseMap(w, w.bounds(), new Goal.Block(0, 1, 5), 3, p).reachesGoal(p));
         // from the far side the panel is in the way
         PlayerSim q = at(w, 0.5, 1, 10.5);
-        assertFalse(new CoarseMap(w, w.bounds(), new Goal(0, 1, 5), 3, q).reachesGoal(q));
+        assertFalse(new CoarseMap(w, w.bounds(), new Goal.Block(0, 1, 5), 3, q).reachesGoal(q));
     }
 
     @Test
     void anOpenDoorLetsThrough() {
         World w = door("north", true);
         PlayerSim p = at(w, 0.5, 1, 0.5);
-        assertTrue(new CoarseMap(w, w.bounds(), new Goal(0, 1, 10), 3, p).reachesGoal(p));
+        assertTrue(new CoarseMap(w, w.bounds(), new Goal.Block(0, 1, 10), 3, p).reachesGoal(p));
     }
 
     @Test
@@ -102,7 +102,7 @@ class CoarseMapTest {
             World w = gap("oak_trapdoor[facing=" + facing + ",half=bottom,open=true]", "air");
             PlayerSim p = at(w, 0.5, 1, 0.5);
             boolean along = facing.equals("east") || facing.equals("west");
-            assertEquals(along, new CoarseMap(w, w.bounds(), new Goal(0, 1, 10), 3, p).reachesGoal(p), facing);
+            assertEquals(along, new CoarseMap(w, w.bounds(), new Goal.Block(0, 1, 10), 3, p).reachesGoal(p), facing);
         }
     }
 
@@ -112,7 +112,7 @@ class CoarseMapTest {
         World w = new World().fill(-20, 0, -20, 20, 0, 20, "stone");
         for (int i = -20; i <= 20; i++) w.fill(i, 1, -i, i, 3, -i, "stone");
         PlayerSim p = at(w, -3.5, 1, -3.5);
-        CoarseMap c = new CoarseMap(w, w.bounds(), new Goal(3, 1, 3), 3, p);
+        CoarseMap c = new CoarseMap(w, w.bounds(), new Goal.Block(3, 1, 3), 3, p);
         assertFalse(c.reachesGoal(p));
     }
 
@@ -122,8 +122,8 @@ class CoarseMapTest {
         w.fill(-5, 0, 4, 5, 0, 10, "stone");   // a 3-block gap
         w.fill(-5, 0, 18, 5, 0, 24, "stone");  // a 7-block gap after it
         PlayerSim p = at(w, 0.5, 1, -2.5);
-        assertTrue(new CoarseMap(w, w.bounds(), new Goal(0, 1, 8), 3, p).reachesGoal(p));
-        assertFalse(new CoarseMap(w, w.bounds(), new Goal(0, 1, 20), 3, p).reachesGoal(p));
+        assertTrue(new CoarseMap(w, w.bounds(), new Goal.Block(0, 1, 8), 3, p).reachesGoal(p));
+        assertFalse(new CoarseMap(w, w.bounds(), new Goal.Block(0, 1, 20), 3, p).reachesGoal(p));
     }
 
     @Test
@@ -132,7 +132,7 @@ class CoarseMapTest {
         World w = wall(20);
         int[] region = {-30, -2, -10, 30, 10, 20};
         PlayerSim p = at(w, 0.5, 1, 0.5);
-        CoarseMap c = new CoarseMap(w, region, new Goal(0, 1, 100), 3, p);
+        CoarseMap c = new CoarseMap(w, region, new Goal.Block(0, 1, 100), 3, p);
         List<double[]> route = c.route(p, 1000);
         assertFalse(route.isEmpty());
         assertEquals(20, route.get(route.size() - 1)[2], 0.5, "ends on the north edge");
@@ -143,7 +143,7 @@ class CoarseMapTest {
         World w = wall(20);
         int[] mb = w.bounds();
         PlayerSim p = at(w, 0.5, 1, 0.5);
-        Goal g = new Goal(0, 1, 10);
+        Goal.Block g = new Goal.Block(0, 1, 10);
         CoarseMap c = new CoarseMap(w, mb, g, 3, p);
         int[] box = PlanArea.box(mb, p, g, 8, c);
         assertTrue(box[3] >= 21, "reaches past the wall's end: " + java.util.Arrays.toString(box));
@@ -158,7 +158,7 @@ class CoarseMapTest {
         World w = wall(40);
         int[] mb = w.bounds();
         PlayerSim p = at(w, 0.5, 1, 0.5);
-        Goal g = new Goal(0, 1, 10);
+        Goal.Block g = new Goal.Block(0, 1, 10);
         CoarseMap c = new CoarseMap(w, mb, g, 3, p);
         int[] box = PlanArea.box(mb, p, g, 8, c), around = PlanArea.around(mb, p, g, 8);
         for (int k = 0; k < 3; k++) {
@@ -178,7 +178,7 @@ class CoarseMapTest {
 
     @Test
     void noFallThroughARoof() {
-        Goal g = new Goal(2, 1, 2);
+        Goal.Block g = new Goal.Block(2, 1, 2);
         World shut = roofedRoom(false), open = roofedRoom(true);
         PlayerSim p = at(shut, -2.5, 5, -2.5);
         assertFalse(new CoarseMap(shut, shut.bounds(), g, 10, p).reachesGoal(p));
@@ -191,7 +191,7 @@ class CoarseMapTest {
         // in the air over open ground (no floor within 2.5 under the feet): not cut off, just not on the map
         World w = new World().fill(-20, 0, -20, 20, 0, 20, "stone");
         PlayerSim p = at(w, 0.5, 8, 0.5);
-        CoarseMap c = new CoarseMap(w, w.bounds(), new Goal(5, 1, 5), 3, p);
+        CoarseMap c = new CoarseMap(w, w.bounds(), new Goal.Block(5, 1, 5), 3, p);
         assertFalse(c.viaEdges());
         assertTrue(c.reachesGoal(at(w, 0.5, 1, 0.5)));
     }
@@ -203,7 +203,7 @@ class CoarseMapTest {
         w.fill(-5, 1, 1, 5, 3, 5, "stone");
         w.fill(0, 1, 0, 0, 3, 0, "ladder[facing=north]");
         PlayerSim p = at(w, 0.5, 4, 0.5);
-        CoarseMap c = new CoarseMap(w, w.bounds(), new Goal(0, 4, 3), 3, p);
+        CoarseMap c = new CoarseMap(w, w.bounds(), new Goal.Block(0, 4, 3), 3, p);
         List<double[]> route = c.route(p, 1000);
         assertFalse(route.isEmpty());
         assertEquals(3, route.get(0)[1], 1e-6, "on the ladder's top block, not on it");
@@ -215,7 +215,7 @@ class CoarseMapTest {
         // a terrace two blocks up: out of a plain jump's reach, in Jump Boost II's
         World w = new World().fill(-10, 0, -10, 10, 0, 10, "stone");
         w.fill(3, 1, -10, 10, 2, 10, "stone");
-        Goal g = new Goal(6, 3, 0);
+        Goal.Block g = new Goal.Block(6, 3, 0);
         PlayerSim p = at(w, 0.5, 1, 0.5);
         assertFalse(new CoarseMap(w, w.bounds(), g, 3, p).reachesGoal(p));
         p.jumpBoost = 2;

@@ -42,6 +42,20 @@ class MapFileTest {
         assertArrayEquals(m.goal, back.goal);
     }
 
+    @Test
+    void writesOnlyTheGivenChunks() {
+        World w = new World().set(1, 0, 1, "stone").set(17, 5, 2, "dirt").set(40, 0, 3, "glass") // chunks 0,0 1,0 2,0
+                .set(18, 3, -5, "oak_planks"); // chunk 1,-1
+        MapFile m = MapFile.ofChunks(w::get, List.of(new int[]{0, 0}, new int[]{2, 0}), -4, 10);
+        assertArrayEquals(new int[]{0, -4, 0, 47, 10, 15}, m.bounds());
+        assertNull(m.validate());
+        World v = m.toWorld();
+        assertEquals(w.get(1, 0, 1), v.get(1, 0, 1));
+        assertEquals(w.get(40, 0, 3), v.get(40, 0, 3));
+        assertNull(v.get(17, 5, 2)); // chunk 1,0 is inside the box but not given: air
+        assertEquals(2, v.size());
+    }
+
     /** A good little map's JSON, with one part replaced. */
     static String map(String part, String with) {
         String good = "{\"format\":\"minepather-map\",\"version\":1,\"mc\":\"1.20.1\",\"origin\":[0,0,0],\"size\":[2,1,2],"

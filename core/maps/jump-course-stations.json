@@ -1428,11 +1428,11 @@
     "maxFallDamage": 0
   },
   {
-    "id": "52-scaffolding",
+    "id": "52-glowstone-spiral",
     "section": "climb",
-    "name": "Climb a scaffolding tower",
-    "expected": "easy",
-    "notes": "",
+    "name": "Climb a spiral of single blocks, each step a pocket walled on three sides",
+    "expected": "normal",
+    "notes": "Ascend 38: the 1-up steps go in diagonally past a corner.",
     "start": [
       510.5,
       64.0,
@@ -1440,37 +1440,37 @@
       0.0
     ],
     "goal": [
-      510,
-      68,
-      1
+      507,
+      69,
+      -2
     ],
     "bounds": [
-      508,
+      505,
       61,
       -5,
-      512,
-      70,
-      3
+      513,
+      71,
+      5
     ],
     "ignoreFall": false,
     "maxFallDamage": 0
   },
   {
-    "id": "53-slime",
-    "section": "bounce",
-    "name": "Drop 4 onto slime and bounce onto a +1 block",
-    "expected": "unknown",
+    "id": "53-scaffolding",
+    "section": "climb",
+    "name": "Climb a scaffolding tower",
+    "expected": "easy",
     "notes": "",
     "start": [
       520.5,
-      68.0,
+      64.0,
       -2.5,
       0.0
     ],
     "goal": [
       520,
-      65,
-      6
+      68,
+      1
     ],
     "bounds": [
       518,
@@ -1478,33 +1478,61 @@
       -5,
       522,
       70,
+      3
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "54-slime",
+    "section": "bounce",
+    "name": "Drop 4 onto slime and bounce onto a +1 block",
+    "expected": "unknown",
+    "notes": "",
+    "start": [
+      530.5,
+      68.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      530,
+      65,
+      6
+    ],
+    "bounds": [
+      528,
+      61,
+      -5,
+      532,
+      70,
       8
     ],
     "ignoreFall": false,
     "maxFallDamage": 0
   },
   {
-    "id": "54-water-drop",
+    "id": "55-water-drop",
     "section": "bounce",
     "name": "Jump off a 20-block ledge into water and swim out",
     "expected": "easy",
     "notes": "Water cancels fall damage.",
     "start": [
-      530.5,
+      540.5,
       84.0,
       -2.5,
       0.0
     ],
     "goal": [
-      530,
+      540,
       64,
       5
     ],
     "bounds": [
-      526,
+      536,
       59,
       -5,
-      534,
+      544,
       86,
       7
     ],
@@ -1512,126 +1540,98 @@
     "maxFallDamage": 0
   },
   {
-    "id": "55-hay",
+    "id": "56-water-drop-100",
     "section": "bounce",
-    "name": "Drop 10 onto a hay bale",
-    "expected": "normal",
-    "notes": "Hay cuts fall damage to 20%; allowed 3 hearts.",
-    "start": [
-      540.5,
-      74.0,
-      -2.5,
-      0.0
-    ],
-    "goal": [
-      540,
-      64,
-      2
-    ],
-    "bounds": [
-      538,
-      61,
-      -5,
-      542,
-      76,
-      4
-    ],
-    "ignoreFall": false,
-    "maxFallDamage": 6
-  },
-  {
-    "id": "56-cobweb",
-    "section": "bounce",
-    "name": "Drop 10 into a cobweb",
-    "expected": "normal",
-    "notes": "Cobweb stops the fall.",
+    "name": "Walk off a 100-block ledge into a small pool",
+    "expected": "easy",
+    "notes": "Ascend\u0027s droppers: water takes any fall.",
     "start": [
       550.5,
-      74.0,
+      164.0,
       -2.5,
       0.0
     ],
     "goal": [
       550,
       64,
-      2
+      5
     ],
     "bounds": [
-      548,
-      61,
+      546,
+      59,
       -5,
-      552,
-      76,
-      4
+      554,
+      166,
+      7
     ],
     "ignoreFall": false,
     "maxFallDamage": 0
   },
   {
-    "id": "57-ice-5b",
-    "section": "floor",
-    "name": "5-block gap after a packed-ice run-up",
-    "expected": "unknown",
-    "notes": "",
+    "id": "57-slime-pit",
+    "section": "bounce",
+    "name": "Drop 13 onto slime and bounce onto a ledge 5 up across a 1-block gap",
+    "expected": "normal",
+    "notes": "Ascend 40.",
     "start": [
       560.5,
-      64.0,
-      -9.5,
+      78.0,
+      -2.5,
       0.0
     ],
     "goal": [
       560,
-      64,
-      5
+      69,
+      6
     ],
     "bounds": [
-      558,
+      557,
       61,
-      -12,
-      562,
-      66,
-      7
+      -5,
+      563,
+      80,
+      9
     ],
     "ignoreFall": false,
     "maxFallDamage": 0
   },
   {
-    "id": "58-blue-ice-5b",
-    "section": "floor",
-    "name": "5-block gap after a blue-ice run-up",
-    "expected": "unknown",
-    "notes": "",
+    "id": "58-slime-long-fall",
+    "section": "bounce",
+    "name": "Fall 74 onto slime 12 out, bounce onto a ledge 16 up and 4 across",
+    "expected": "hard",
+    "notes": "Ascend 42: the bounce gives back the long fall, and its long time in the air carries you across.",
     "start": [
       570.5,
-      64.0,
-      -9.5,
+      139.0,
+      -2.5,
       0.0
     ],
     "goal": [
       570,
-      64,
-      5
+      80,
+      26
     ],
     "bounds": [
-      568,
+      566,
       61,
-      -12,
-      572,
-      66,
-      7
+      -5,
+      574,
+      141,
+      30
     ],
-    "ignoreFall": false,
+    "ignoreFall": true,
     "maxFallDamage": 0
   },
   {
-    "id": "59-soul-sand",
-    "section": "floor",
-    "name": "2-block gap after a soul-sand run-up",
+    "id": "59-hay",
+    "section": "bounce",
+    "name": "Drop 10 onto a hay bale",
     "expected": "normal",
-    "notes": "",
+    "notes": "Hay cuts fall damage to 20%; allowed 3 hearts.",
     "start": [
       580.5,
-      63.875,
+      74.0,
       -2.5,
       0.0
     ],
@@ -1645,6 +1645,118 @@
       61,
       -5,
       582,
+      76,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 6
+  },
+  {
+    "id": "60-cobweb",
+    "section": "bounce",
+    "name": "Drop 10 into a cobweb",
+    "expected": "normal",
+    "notes": "Cobweb stops the fall.",
+    "start": [
+      590.5,
+      74.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      590,
+      64,
+      2
+    ],
+    "bounds": [
+      588,
+      61,
+      -5,
+      592,
+      76,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "61-ice-5b",
+    "section": "floor",
+    "name": "5-block gap after a packed-ice run-up",
+    "expected": "unknown",
+    "notes": "",
+    "start": [
+      600.5,
+      64.0,
+      -9.5,
+      0.0
+    ],
+    "goal": [
+      600,
+      64,
+      5
+    ],
+    "bounds": [
+      598,
+      61,
+      -12,
+      602,
+      66,
+      7
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "62-blue-ice-5b",
+    "section": "floor",
+    "name": "5-block gap after a blue-ice run-up",
+    "expected": "unknown",
+    "notes": "",
+    "start": [
+      610.5,
+      64.0,
+      -9.5,
+      0.0
+    ],
+    "goal": [
+      610,
+      64,
+      5
+    ],
+    "bounds": [
+      608,
+      61,
+      -12,
+      612,
+      66,
+      7
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "63-soul-sand",
+    "section": "floor",
+    "name": "2-block gap after a soul-sand run-up",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      620.5,
+      63.875,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      620,
+      64,
+      2
+    ],
+    "bounds": [
+      618,
+      61,
+      -5,
+      622,
       66,
       4
     ],
@@ -1652,27 +1764,27 @@
     "maxFallDamage": 0
   },
   {
-    "id": "60-honey",
+    "id": "64-honey",
     "section": "floor",
     "name": "1-block gap after a honey run-up",
     "expected": "normal",
     "notes": "Honey halves the jump.",
     "start": [
-      590.5,
+      630.5,
       63.9375,
       -2.5,
       0.0
     ],
     "goal": [
-      590,
+      630,
       64,
       1
     ],
     "bounds": [
-      588,
+      628,
       61,
       -5,
-      592,
+      632,
       66,
       3
     ],
@@ -1680,27 +1792,27 @@
     "maxFallDamage": 0
   },
   {
-    "id": "61-6-5",
+    "id": "65-6-5",
     "section": "drop",
     "name": "6-block gap, 5 down",
     "expected": "very hard",
     "notes": "7% slack; 3 HP of fall damage.",
     "start": [
-      600.5,
+      640.5,
       64.0,
       -4.5,
       0.0
     ],
     "goal": [
-      600,
+      640,
       59,
       6
     ],
     "bounds": [
-      598,
+      638,
       56,
       -7,
-      602,
+      642,
       66,
       8
     ],
@@ -1708,27 +1820,27 @@
     "maxFallDamage": 0
   },
   {
-    "id": "62-7-10",
+    "id": "66-7-10",
     "section": "drop",
     "name": "7-block gap, 10 down",
     "expected": "hard",
     "notes": "8 HP of fall damage.",
     "start": [
-      610.5,
+      650.5,
       64.0,
       -4.5,
       0.0
     ],
     "goal": [
-      610,
+      650,
       54,
       7
     ],
     "bounds": [
-      608,
+      648,
       51,
       -7,
-      612,
+      652,
       66,
       9
     ],
@@ -1736,27 +1848,27 @@
     "maxFallDamage": 0
   },
   {
-    "id": "63-9-20",
+    "id": "67-9-20",
     "section": "drop",
     "name": "9-block gap, 20 down",
     "expected": "hard",
     "notes": "18 HP of fall damage.",
     "start": [
-      620.5,
+      660.5,
       64.0,
       -4.5,
       0.0
     ],
     "goal": [
-      620,
+      660,
       44,
       9
     ],
     "bounds": [
-      618,
+      658,
       41,
       -7,
-      622,
+      662,
       66,
       11
     ],
@@ -1764,27 +1876,27 @@
     "maxFallDamage": 0
   },
   {
-    "id": "64-11-30",
+    "id": "68-11-30",
     "section": "drop",
     "name": "11-block gap, 30 down",
     "expected": "very hard",
     "notes": "Deadly without water; fall damage off here.",
     "start": [
-      630.5,
+      670.5,
       64.0,
       -4.5,
       0.0
     ],
     "goal": [
-      630,
+      670,
       34,
       11
     ],
     "bounds": [
-      628,
+      668,
       31,
       -7,
-      632,
+      672,
       66,
       13
     ],
@@ -1792,27 +1904,27 @@
     "maxFallDamage": 0
   },
   {
-    "id": "65-stairs-up",
+    "id": "69-stairs-up",
     "section": "momentum",
     "name": "Run up stairs, then a 3-block gap",
     "expected": "normal",
     "notes": "",
     "start": [
-      640.5,
+      680.5,
       64.0,
       -3.5,
       0.0
     ],
     "goal": [
-      640,
+      680,
       65,
       3
     ],
     "bounds": [
-      638,
+      678,
       61,
       -6,
-      642,
+      682,
       67,
       5
     ],
@@ -1820,27 +1932,1259 @@
     "maxFallDamage": 0
   },
   {
-    "id": "66-backwall-3b",
+    "id": "70-backwall-3b",
     "section": "momentum",
     "name": "Backwalled 1-block run-up, 3-block gap",
     "expected": "easy",
     "notes": "",
     "start": [
-      650.5,
+      690.5,
       64.0,
       -0.5,
       0.0
     ],
     "goal": [
-      650,
+      690,
       64,
       3
     ],
     "bounds": [
-      647,
+      687,
       61,
       -4,
-      653,
+      693,
+      69,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "71-trapdoor-strip",
+    "section": "map",
+    "name": "Onto an open trapdoor against a wall, 2-block gap, +1",
+    "expected": "hard",
+    "notes": "Only the 0.1875 strip of the open trapdoor carries you; the wall behind it stops you sliding off.",
+    "start": [
+      700.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      700,
+      65,
+      2
+    ],
+    "bounds": [
+      698,
+      61,
+      -5,
+      702,
+      69,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "72-strip-jump",
+    "section": "map",
+    "name": "Off an open-trapdoor strip, 1-block gap, +1 onto stairs",
+    "expected": "hard",
+    "notes": "No run-up: you stand on a 0.1875 strip with a wall at your back.",
+    "start": [
+      710.5,
+      65.0,
+      -0.62,
+      0.0
+    ],
+    "goal": [
+      710,
+      65,
+      1
+    ],
+    "bounds": [
+      708,
+      61,
+      -4,
+      712,
+      69,
+      3
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "73-window-sill",
+    "section": "map",
+    "name": "Onto a window sill under a pane, 2-block gap, +1",
+    "expected": "hard",
+    "notes": "A pane sits over the sill: you can only stand on its front edge with your body sticking out.",
+    "start": [
+      720.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      720,
+      65,
+      2
+    ],
+    "bounds": [
+      716,
+      61,
+      -5,
+      724,
+      71,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "74-ladder-top-slab",
+    "section": "map",
+    "name": "Climb a 2-block ladder, then onto a slab half a block above its top",
+    "expected": "normal",
+    "notes": "From the top of the ladder you step or jump onto the slab.",
+    "start": [
+      730.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      730,
+      66,
+      2
+    ],
+    "bounds": [
+      728,
+      61,
+      -5,
+      732,
+      69,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "75-trapdoor-gap",
+    "section": "map",
+    "name": "Drop off a ledge into a 2.6-block-high gap between two iron trapdoors",
+    "expected": "hard",
+    "notes": "You fall against the wall above the gap and can only move in once your head is below it.",
+    "start": [
+      740.5,
+      66.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      740,
+      63,
+      1
+    ],
+    "bounds": [
+      736,
+      56,
+      -5,
+      744,
+      71,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "76-momentum-chain",
+    "section": "map",
+    "name": "3-block gap onto a lone block, then straight on over a 4-block gap",
+    "expected": "hard",
+    "notes": "No run-up on the lone block: the 4-block gap needs the speed of the first jump.",
+    "start": [
+      750.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      750,
+      64,
+      8
+    ],
+    "bounds": [
+      748,
+      61,
+      -5,
+      752,
+      66,
+      10
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "77-trapdoor-stack",
+    "section": "map",
+    "name": "Open trapdoors stacked on a wall are no ladder",
+    "expected": "impossible",
+    "notes": "Control: standing on one strip puts you inside the trapdoor above it.",
+    "start": [
+      760.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      760,
+      70,
+      2
+    ],
+    "bounds": [
+      758,
+      61,
+      -5,
+      762,
+      72,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "78-beam-edge-jump",
+    "section": "map",
+    "name": "Off a 1-wide slab beam sideways onto a stair one up, 2 blocks over",
+    "expected": "hard",
+    "notes": "Run along the beam, turn hard for the last ticks and jump only once you hang over its edge.",
+    "start": [
+      770.5,
+      63.5,
+      -7.5,
+      0.0
+    ],
+    "goal": [
+      772,
+      65,
+      2
+    ],
+    "bounds": [
+      767,
+      61,
+      -10,
+      776,
+      68,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "79-4+0.5",
+    "section": "straight",
+    "name": "4-block gap onto a slab half a block up, 5-block run-up",
+    "expected": "hard",
+    "notes": "Like a flat jump one tier shorter. With a 3-block run-up it depends on hundredths of a block of start spot.",
+    "start": [
+      780.5,
+      64.0,
+      -4.5,
+      0.0
+    ],
+    "goal": [
+      780,
+      64,
+      4
+    ],
+    "bounds": [
+      778,
+      61,
+      -7,
+      782,
+      67,
+      6
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "80-5-1",
+    "section": "straight",
+    "name": "5-block gap, landing one lower, 10-block run-up",
+    "expected": "hard",
+    "notes": "Needs the speed of sprint jumps on the run-up: a 3-block run-up falls 0.26 short.",
+    "start": [
+      790.5,
+      64.0,
+      -9.5,
+      0.0
+    ],
+    "goal": [
+      790,
+      63,
+      5
+    ],
+    "bounds": [
+      788,
+      60,
+      -12,
+      792,
+      66,
+      7
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "81-4x2",
+    "section": "straight",
+    "name": "Diagonal 4x2",
+    "expected": "hard",
+    "notes": "",
+    "start": [
+      800.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      802,
+      64,
+      4
+    ],
+    "bounds": [
+      798,
+      61,
+      -5,
+      804,
+      66,
+      6
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "82-3x3",
+    "section": "straight",
+    "name": "Diagonal 3x3",
+    "expected": "hard",
+    "notes": "",
+    "start": [
+      810.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      813,
+      64,
+      3
+    ],
+    "bounds": [
+      808,
+      61,
+      -5,
+      815,
+      66,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "83-3bc",
+    "section": "ceiling",
+    "name": "3-block ceiling, 4-block gap",
+    "expected": "hard",
+    "notes": "A 3-block ceiling still shortens the jump a little.",
+    "start": [
+      820.5,
+      64.0,
+      -3.5,
+      0.0
+    ],
+    "goal": [
+      820,
+      64,
+      4
+    ],
+    "bounds": [
+      818,
+      61,
+      -6,
+      822,
+      70,
+      6
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "84-ice-hh",
+    "section": "ceiling",
+    "name": "Headhitter run on ice, then a 5-block gap",
+    "expected": "hard",
+    "notes": "Ice keeps the speed between hops.",
+    "start": [
+      830.5,
+      64.0,
+      -7.5,
+      0.0
+    ],
+    "goal": [
+      830,
+      64,
+      5
+    ],
+    "bounds": [
+      828,
+      61,
+      -10,
+      832,
+      69,
+      7
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "85-staircase-neo",
+    "section": "neo",
+    "name": "Two neups in a row, like a staircase",
+    "expected": "very hard",
+    "notes": "",
+    "start": [
+      840.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      840,
+      66,
+      3
+    ],
+    "bounds": [
+      834,
+      61,
+      -5,
+      842,
+      71,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "86-gap-neo",
+    "section": "neo",
+    "name": "Neo with an air gap before and after the wall",
+    "expected": "very hard",
+    "notes": "",
+    "start": [
+      850.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      850,
+      64,
+      3
+    ],
+    "bounds": [
+      844,
+      61,
+      -5,
+      852,
+      70,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "87-winged-neo",
+    "section": "neo",
+    "name": "Neo with a trapdoor on the wall overhanging the path",
+    "expected": "very hard",
+    "notes": "You can hit your head on it.",
+    "start": [
+      860.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      860,
+      64,
+      1
+    ],
+    "bounds": [
+      854,
+      61,
+      -5,
+      863,
+      69,
+      3
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "88-slab-neo",
+    "section": "neo",
+    "name": "Neo from a full block onto a slab",
+    "expected": "very hard",
+    "notes": "",
+    "start": [
+      870.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      870,
+      63,
+      1
+    ],
+    "bounds": [
+      864,
+      61,
+      -5,
+      872,
+      70,
+      3
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "89-climb-neo",
+    "section": "neo",
+    "name": "Neo onto a ladder, then climb it",
+    "expected": "very hard",
+    "notes": "",
+    "start": [
+      880.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      880,
+      68,
+      2
+    ],
+    "bounds": [
+      874,
+      61,
+      -5,
+      882,
+      70,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "90-squeeze",
+    "section": "straight",
+    "name": "3-block gap through a 1-wide corridor",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      890.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      890,
+      64,
+      3
+    ],
+    "bounds": [
+      887,
+      61,
+      -5,
+      893,
+      69,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "91-fence-gate",
+    "section": "landing",
+    "name": "Onto a closed fence gate, 2-block gap, +0.5",
+    "expected": "normal",
+    "notes": "1 x 0.25, 1.5 tall.",
+    "start": [
+      900.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      900,
+      64,
+      2
+    ],
+    "bounds": [
+      898,
+      61,
+      -5,
+      902,
+      66,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "92-repeater",
+    "section": "landing",
+    "name": "Onto a repeater, 3-block gap",
+    "expected": "easy",
+    "notes": "0.125 tall.",
+    "start": [
+      910.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      910,
+      64,
+      3
+    ],
+    "bounds": [
+      908,
+      61,
+      -5,
+      912,
+      67,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "93-lily-pad",
+    "section": "landing",
+    "name": "Onto a lily pad, 3-block gap",
+    "expected": "easy",
+    "notes": "0.09375 tall.",
+    "start": [
+      920.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      920,
+      64,
+      3
+    ],
+    "bounds": [
+      918,
+      61,
+      -5,
+      922,
+      67,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "94-anvil",
+    "section": "landing",
+    "name": "Onto an anvil, 2-block gap",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      930.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      930,
+      65,
+      2
+    ],
+    "bounds": [
+      928,
+      61,
+      -5,
+      932,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "95-cauldron",
+    "section": "landing",
+    "name": "Onto a cauldron rim, 2-block gap",
+    "expected": "normal",
+    "notes": "Hollow top.",
+    "start": [
+      940.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      940,
+      65,
+      2
+    ],
+    "bounds": [
+      938,
+      61,
+      -5,
+      942,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "96-chest",
+    "section": "landing",
+    "name": "Onto a chest, 2-block gap",
+    "expected": "normal",
+    "notes": "0.875 wide and tall.",
+    "start": [
+      950.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      950,
+      64,
+      2
+    ],
+    "bounds": [
+      948,
+      61,
+      -5,
+      952,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "97-enchanting-table",
+    "section": "landing",
+    "name": "Onto an enchanting table, 2-block gap",
+    "expected": "normal",
+    "notes": "0.75 tall.",
+    "start": [
+      960.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      960,
+      64,
+      2
+    ],
+    "bounds": [
+      958,
+      61,
+      -5,
+      962,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "98-end-portal-frame",
+    "section": "landing",
+    "name": "Onto an end portal frame, 2-block gap",
+    "expected": "normal",
+    "notes": "0.8125 tall.",
+    "start": [
+      970.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      970,
+      64,
+      2
+    ],
+    "bounds": [
+      968,
+      61,
+      -5,
+      972,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "99-cake",
+    "section": "landing",
+    "name": "Onto a cake, 2-block gap",
+    "expected": "normal",
+    "notes": "0.5 tall, inset.",
+    "start": [
+      980.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      980,
+      64,
+      2
+    ],
+    "bounds": [
+      978,
+      61,
+      -5,
+      982,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "100-hopper",
+    "section": "landing",
+    "name": "Onto a hopper rim, 2-block gap",
+    "expected": "normal",
+    "notes": "Hollow top.",
+    "start": [
+      990.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      990,
+      65,
+      2
+    ],
+    "bounds": [
+      988,
+      61,
+      -5,
+      992,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "101-leaves",
+    "section": "landing",
+    "name": "Onto leaves, 3-block gap",
+    "expected": "easy",
+    "notes": "The bushes case.",
+    "start": [
+      1000.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      1000,
+      64,
+      3
+    ],
+    "bounds": [
+      998,
+      61,
+      -5,
+      1002,
+      66,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "102-azalea",
+    "section": "landing",
+    "name": "Onto an azalea bush, 2-block gap",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      1010.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      1010,
+      65,
+      2
+    ],
+    "bounds": [
+      1008,
+      61,
+      -5,
+      1012,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "103-ladder-launch",
+    "section": "climb",
+    "name": "Climb a ladder, then jump 3 blocks off its top",
+    "expected": "normal",
+    "notes": "",
+    "start": [
+      1020.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      1020,
+      68,
+      5
+    ],
+    "bounds": [
+      1018,
+      61,
+      -5,
+      1022,
+      70,
+      7
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "104-trapdoor-ladder",
+    "section": "climb",
+    "name": "A ladder with an open trapdoor on top of it",
+    "expected": "normal",
+    "notes": "The trapdoor counts as climbable.",
+    "start": [
+      1030.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      1030,
+      67,
+      1
+    ],
+    "bounds": [
+      1028,
+      61,
+      -5,
+      1032,
+      69,
+      3
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "105-slab-on-ice",
+    "section": "floor",
+    "name": "Run on slabs laid on ice, then a 5-block gap",
+    "expected": "hard",
+    "notes": "Since 1.15 a slab takes the slipperiness of the ice below it.",
+    "start": [
+      1040.5,
+      63.5,
+      -7.5,
+      0.0
+    ],
+    "goal": [
+      1040,
+      62,
+      5
+    ],
+    "bounds": [
+      1038,
+      60,
+      -10,
+      1042,
+      66,
+      7
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "106-button-teleport",
+    "section": "trigger",
+    "name": "Press the one button of three that teleports you to an island",
+    "expected": "normal",
+    "notes": "Ascend\u0027s tomb: the left button blinds you, the middle one only talks, the right one teleports.",
+    "start": [
+      1050.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      1050,
+      73,
+      8
+    ],
+    "bounds": [
+      1046,
+      61,
+      -5,
+      1054,
+      75,
+      10
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "107-jump-boost-plate",
+    "section": "trigger",
+    "name": "Step on a jump boost plate, then onto a ledge 3 blocks up",
+    "expected": "normal",
+    "notes": "Ascend and Doomsday hand out jump boost; without it the ledge is too high.",
+    "start": [
+      1060.5,
+      64.0,
+      -3.5,
+      0.0
+    ],
+    "goal": [
+      1060,
+      67,
+      2
+    ],
+    "bounds": [
+      1057,
+      60,
+      -6,
+      1063,
+      69,
+      5
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "108-speed-plate",
+    "section": "trigger",
+    "name": "Step on a speed plate, then a 5-block gap",
+    "expected": "hard",
+    "notes": "Doomsday gives speed for whole stages; a 5-block gap is too far without it.",
+    "start": [
+      1070.5,
+      64.0,
+      -7.5,
+      0.0
+    ],
+    "goal": [
+      1070,
+      64,
+      5
+    ],
+    "bounds": [
+      1068,
+      60,
+      -10,
+      1072,
+      67,
+      7
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "109-blind-2b",
+    "section": "trigger",
+    "name": "Blinded on the run-up (no sprinting), then a 2-block gap",
+    "expected": "normal",
+    "notes": "Blindness stops you starting a sprint (one you\u0027re already in carries on, in 1.20.1 as here); a walking jump clears two.",
+    "start": [
+      1080.5,
+      64.0,
+      -3.5,
+      0.0
+    ],
+    "goal": [
+      1080,
+      64,
+      2
+    ],
+    "bounds": [
+      1078,
+      60,
+      -6,
+      1082,
+      67,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "110-levitation-plate",
+    "section": "trigger",
+    "name": "Step on a levitation plate and float up beside a 5-block wall onto it",
+    "expected": "hard",
+    "notes": "Levitation pulls you up instead of gravity while it lasts; then you fall back onto the top.",
+    "start": [
+      1090.5,
+      64.0,
+      -3.5,
+      0.0
+    ],
+    "goal": [
+      1090,
+      69,
+      1
+    ],
+    "bounds": [
+      1087,
+      60,
+      -6,
+      1093,
+      71,
+      4
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "111-slow-falling-5b",
+    "section": "trigger",
+    "name": "Step on a slow falling plate, then a 5-block gap",
+    "expected": "hard",
+    "notes": "Slow falling: an eighth of gravity on the way down, so a sprint jump glides about 1.4 blocks further (5b is a control without it).",
+    "start": [
+      1100.5,
+      64.0,
+      -9.5,
+      0.0
+    ],
+    "goal": [
+      1100,
+      64,
+      5
+    ],
+    "bounds": [
+      1098,
+      60,
+      -12,
+      1102,
+      67,
+      7
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "112-button-distance",
+    "section": "trigger",
+    "name": "A teleport button that only picks a player within 2.6 blocks of its command block",
+    "expected": "normal",
+    "notes": "tp @p[distance\u003d..2.6]: from the back of the button\u0027s reach the button clicks and nothing happens.",
+    "start": [
+      1110.5,
+      64.0,
+      -2.5,
+      0.0
+    ],
+    "goal": [
+      1110,
+      73,
+      8
+    ],
+    "bounds": [
+      1107,
+      61,
+      -5,
+      1114,
+      75,
+      10
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "113-zone-teleport",
+    "section": "trigger",
+    "name": "Walk into a spot a repeating command block watches (dx/dy/dz): it teleports you to an island",
+    "expected": "normal",
+    "notes": "execute as @a[x\u003d..,dx\u003d0,dy\u003d1,dz\u003d0] run tp @s ...: a map\u0027s always-on area check instead of a button.",
+    "start": [
+      1120.5,
+      64.0,
+      -5.5,
+      0.0
+    ],
+    "goal": [
+      1120,
+      73,
+      8
+    ],
+    "bounds": [
+      1117,
+      59,
+      -8,
+      1124,
+      75,
+      10
+    ],
+    "ignoreFall": false,
+    "maxFallDamage": 0
+  },
+  {
+    "id": "114-zone-jump-boost",
+    "section": "trigger",
+    "name": "Stand by a command block under the floor (distance\u003d..2) for jump boost, then a ledge 3 up",
+    "expected": "normal",
+    "notes": "effect give @p[distance\u003d..2] from a repeating block: only near it, unlike a plate\u0027s whole-map reach.",
+    "start": [
+      1130.5,
+      64.0,
+      -4.5,
+      0.0
+    ],
+    "goal": [
+      1130,
+      67,
+      2
+    ],
+    "bounds": [
+      1127,
+      60,
+      -7,
+      1133,
       69,
       5
     ],

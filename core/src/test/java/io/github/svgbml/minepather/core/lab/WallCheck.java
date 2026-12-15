@@ -24,7 +24,7 @@ public final class WallCheck {
         int[] mb = map.bounds();
         double sx = Double.parseDouble(args[1]), sy = Double.parseDouble(args[2]), sz = Double.parseDouble(args[3]);
         for (int i = 4; i + 2 < args.length; i += 3) {
-            Goal g = new Goal(Integer.parseInt(args[i]), Integer.parseInt(args[i + 1]), Integer.parseInt(args[i + 2]));
+            Goal.Block g = new Goal.Block(Integer.parseInt(args[i]), Integer.parseInt(args[i + 1]), Integer.parseInt(args[i + 2]));
             PlanSettings s = new PlanSettings();
             s.cpuTimeBudget = true;
             long t0 = System.nanoTime();

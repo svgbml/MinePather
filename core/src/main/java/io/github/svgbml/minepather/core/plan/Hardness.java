@@ -1,9 +1,12 @@
 package io.github.svgbml.minepather.core.plan;
 
+import io.github.svgbml.minepather.core.physics.Body;
 import io.github.svgbml.minepather.core.physics.PlayerSim;
 import io.github.svgbml.minepather.core.physics.Box;
 import io.github.svgbml.minepather.core.world.Ctx;
 import io.github.svgbml.minepather.core.world.World;
+
+import java.util.List;
 
 /**
  * How hard a jump is to make, in units: 0 for an easy one, about 1 for one at the limit of what a jump can do, up to
@@ -121,8 +124,78 @@ public final class Hardness {
      */
     private static boolean stands(World w, Ctx ctx, double x, double y, double z) {
         double hw = 0.3;
-        if (!w.noCollision(new Box(x - hw, y + 0.01, z - hw, x + hw, y + 1.79, z + hw), ctx)) return true;
+        if (!w.noCollision(new Box(x - hw, y + 0.01, z - hw, x + hw, y + Body.CROUCH_EYE, z + hw), ctx)) return true;
         return !w.noCollision(new Box(x - hw, y - SAFE_DROP, z - hw, x + hw, y - 1e-4, z + hw), ctx);
+    }
+
+    // ---- the landing zone: where else the same jump could come down and still be made
+
+    /**
+     * Where the feet may come down on a jump's landing and the jump still be made: a rectangle at the landing's feet
+     * height, x0..x1 by z0..z1 (feet positions).
+     */
+    public record Zone(double x0, double z0, double x1, double z1, double y) {}
+
+    /** How far the planned jump is shifted along it and across it, and in what steps (blocks). */
+    static final double ZONE_ALONG = 3, ZONE_ACROSS = 1, ZONE_STEP = 0.05;
+
+    /**
+     * The landing zone of the jump on {@code path} (feet positions, one a tick) from point {@code takeoff} to
+     * {@code landing}. The whole planned arc is shifted along the jump by s (jumping earlier or later, or from
+     * further back: the timing and start errors of docs/JUMP_DIFFICULTY.md) and across it by q (the yaw error). A
+     * shift counts when the shifted take-off still stands on floor, every shifted point in the air leaves the body's
+     * room clear (a ceiling or a neo's wall cuts it), and the shifted landing stands on floor. s and q are tried
+     * outward from 0, each until the first that doesn't count; the zone is the landing moved by both ranges. A longer
+     * gap leaves less room between the near edge and as far as the jump carries, so its zone is shorter. Null when
+     * the jump has no way along (less than 0.3 blocks: straight up, a ladder) or the planned landing itself fails.
+     */
+    public static Zone landingZone(World w, List<double[]> path, int takeoff, int landing) {
+        if (takeoff < 0 || landing >= path.size() || landing <= takeoff) return null;
+        double[] a = path.get(takeoff), l = path.get(landing);
+        double len = Math.hypot(l[0] - a[0], l[2] - a[2]);
+        if (len < 0.3) return null;
+        double ux = (l[0] - a[0]) / len, uz = (l[2] - a[2]) / len, vx = -uz, vz = ux;
+        if (!made(w, path, takeoff, landing, 0, 0)) return null;
+        double sLo = reach(w, path, takeoff, landing, ux, uz, -1, ZONE_ALONG), sHi = reach(w, path, takeoff, landing, ux, uz, 1, ZONE_ALONG);
+        double qLo = reach(w, path, takeoff, landing, vx, vz, -1, ZONE_ACROSS), qHi = reach(w, path, takeoff, landing, vx, vz, 1, ZONE_ACROSS);
+        double x0 = Double.MAX_VALUE, z0 = x0, x1 = -x0, z1 = -x0;
+        for (double s : new double[]{sLo, sHi})
+            for (double q : new double[]{qLo, qHi}) {
+                double x = l[0] + s * ux + q * vx, z = l[2] + s * uz + q * vz;
+                x0 = Math.min(x0, x);
+                z0 = Math.min(z0, z);
+                x1 = Math.max(x1, x);
+                z1 = Math.max(z1, z);
+            }
+        return new Zone(x0, z0, x1, z1, l[1]);
+    }
+
+    /** How far (signed by {@code sign}) the jump can be shifted along (dx, dz), in {@link #ZONE_STEP}s, up to {@code max}. */
+    private static double reach(World w, List<double[]> path, int takeoff, int landing, double dx, double dz, int sign, double max) {
+        double best = 0;
+        for (int k = 1; k * ZONE_STEP <= max + 1e-9; k++) {
+            double d = sign * k * ZONE_STEP;
+            if (!made(w, path, takeoff, landing, d * dx, d * dz)) break;
+            best = d;
+        }
+        return best;
+    }
+
+    /** Whether the jump, shifted by (sx, sz), stands at take-off, clears the air and stands at the landing. */
+    private static boolean made(World w, List<double[]> path, int takeoff, int landing, double sx, double sz) {
+        double[] a = path.get(takeoff), l = path.get(landing);
+        if (!onFloor(w, a[0] + sx, a[1], a[2] + sz)) return false;
+        for (int k = takeoff + 1; k < landing; k++) {
+            double[] p = path.get(k);
+            double x = p[0] + sx, z = p[2] + sz;
+            if (!w.noCollision(new Box(x - 0.3, p[1], z - 0.3, x + 0.3, p[1] + Body.HEIGHT, z + 0.3), new Ctx(p[1], false, 0))) return false;
+        }
+        return onFloor(w, l[0] + sx, l[1], l[2] + sz);
+    }
+
+    /** A collision box under the 0.6-wide feet at (x, y, z), within 0.02 below them. */
+    private static boolean onFloor(World w, double x, double y, double z) {
+        return !w.noCollision(new Box(x - 0.3, y - 0.02, z - 0.3, x + 0.3, y - 1e-4, z + 0.3), new Ctx(y, false, 0));
     }
 
     /** A neo or other jump that turns in the air: harder to time than a straight one. */

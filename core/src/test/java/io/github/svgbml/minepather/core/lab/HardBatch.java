@@ -198,7 +198,7 @@ final class HardBatch {
             oracle = m;
         }
         PlayerSim p = new PlayerSim(w, s.start[0], s.start[1], s.start[2], (float) s.start[3]);
-        List<?> seq = (List<?>) oracle.invoke(null, w, p, new Goal(s.goal[0], s.goal[1], s.goal[2]), ms);
+        List<?> seq = (List<?>) oracle.invoke(null, w, p, new Goal.Block(s.goal[0], s.goal[1], s.goal[2]), ms);
         if (seq != null) return "possible";
         java.lang.reflect.Field ex = oracle.getDeclaringClass().getDeclaredField("lastExhausted");
         ex.setAccessible(true);

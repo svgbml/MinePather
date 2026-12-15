@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class RouteMemoryPlanTest {
     static final int[] BOUNDS = {-6, -2, -14, 26, 12, 14};
     /** On the first roof; on the second roof. */
-    static final Goal ROOF1 = new Goal(16, 6, -6), ROOF2 = new Goal(16, 6, 5);
+    static final Goal.Block ROOF1 = new Goal.Block(16, 6, -6), ROOF2 = new Goal.Block(16, 6, 5);
 
     static World world() {
         World w = new World().fill(-6, -1, -14, 26, -1, 14, "stone");
@@ -67,7 +67,7 @@ class RouteMemoryPlanTest {
     }
 
     static String where(Plan p) {
-        StringBuilder sb = new StringBuilder(p.status());
+        StringBuilder sb = new StringBuilder(p.text());
         for (int i = 0; i < p.predicted().size(); i += 10) {
             double[] e = p.predicted().get(i);
             sb.append(String.format(java.util.Locale.ROOT, " (%.1f %.1f %.1f)", e[0], e[1], e[2]));
@@ -86,7 +86,7 @@ class RouteMemoryPlanTest {
     @Test
     void aRememberedClimbTakesPlansToBothRoofsUpTheTree() {
         World w = world();
-        for (Goal g : new Goal[]{ROOF1, ROOF2}) {
+        for (Goal.Block g : new Goal.Block[]{ROOF1, ROOF2}) {
             RouteMemory m = remembering(treeClimb());
             Plan p = plan(w, g, m);
             assertTrue(p.complete(), g + ": " + where(p));
@@ -111,7 +111,7 @@ class RouteMemoryPlanTest {
     @Test
     void aSectionLeadingAwayFromTheGoalChangesNothing() {
         World w = world();
-        Goal away = new Goal(-4, 0, 8); // on the ground, back past the start: the tree's top is further from it
+        Goal.Block away = new Goal.Block(-4, 0, 8); // on the ground, back past the start: the tree's top is further from it
         RouteMemory m = remembering(treeClimb());
         Plan with = plan(w, away, m), without = plan(w, away, null);
         assertTrue(with.complete(), where(with));
@@ -135,18 +135,18 @@ class RouteMemoryPlanTest {
         World w = world();
         GuideCache c = new GuideCache();
         RouteMemory m = new RouteMemory();
-        GuideMap plain = c.get(w, BOUNDS, ROOF1, 3, Set.of(), 0, 0, null, 0, true, null);
-        GuideMap empty = c.get(w, BOUNDS, ROOF1, 3, Set.of(), 0, 0, null, 0, true, m);
+        GuideMap plain = c.get(w, BOUNDS, GuideParams.of(ROOF1, 3, Set.of()));
+        GuideMap empty = c.get(w, BOUNDS, GuideParams.of(ROOF1, 3, Set.of()).withMemory(m));
         assertNotSame(plain, empty);
-        assertSame(empty, c.get(w, BOUNDS, ROOF1, 3, Set.of(), 0, 0, null, 0, true, m));
+        assertSame(empty, c.get(w, BOUNDS, GuideParams.of(ROOF1, 3, Set.of()).withMemory(m)));
         m.add(List.of(treeClimb())); // now a section applies: a new map
-        GuideMap biased = c.get(w, BOUNDS, ROOF1, 3, Set.of(), 0, 0, null, 0, true, m);
+        GuideMap biased = c.get(w, BOUNDS, GuideParams.of(ROOF1, 3, Set.of()).withMemory(m));
         assertNotSame(empty, biased);
         assertEquals(1, biased.applied.size());
-        assertSame(biased, c.get(w, BOUNDS, ROOF1, 3, Set.of(), 0, 0, null, 0, true, m));
-        assertNotSame(biased, c.get(w, BOUNDS, ROOF1, 3, Set.of(), 0, 0, null, 0, true, null));
+        assertSame(biased, c.get(w, BOUNDS, GuideParams.of(ROOF1, 3, Set.of()).withMemory(m)));
+        assertNotSame(biased, c.get(w, BOUNDS, GuideParams.of(ROOF1, 3, Set.of())));
         // the biased map rates the tree better than the plain one does
         PlayerSim onTree = new PlayerSim(w, 10.5, 3, 0.5, 0);
-        assertTrue(biased.h(onTree, ROOF1) < plain.h(onTree, ROOF1));
+        assertTrue(biased.h(onTree) < plain.h(onTree));
     }
 }

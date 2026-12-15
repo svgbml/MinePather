@@ -47,6 +47,7 @@ Coordinates follow Minecraft: +x east, +z south, +y up, and the player position 
 - Ice, packed ice and blue ice, slime (bounce and step), honey (slide, jump and speed factors), soul sand, cobweb, berry bush, powder snow, bed bounce, and fall damage
 - Ladders, vines and scaffolding (climb at 2.35 m/s, sneak to hold), plus an open trapdoor over a ladder
 - Water and lava movement (still fluid), jumping out of water onto ledges, and waterlogged blocks
+- Sprint swimming (started with the eyes under water, in the 0.6-high pose, looking level) and bubble columns (up over soul sand, down over magma)
 - Shapes: full blocks, slabs, stairs (with automatic corners), fences, gates, walls, panes, bars, trapdoors, doors, carpets, snow layers, ladders, beds, chests, heads, pots, lanterns, chains, end rods, candles, pickles, cakes, cauldrons, hoppers, anvils, composters, lecterns, dripleaf, scaffolding, soul sand/farmland/path heights, and about 30 more. Any block name not on the list collides as a full cube.
 
 Add or override any block:
@@ -61,7 +62,7 @@ w.define("my_block", boxes=[(0, 0, 0, 16, 5, 16)], friction=0.98)   # boxes in p
 
 ## Not modelled (yet)
 
-- Sprint-swimming and the swimming pose, flowing-water push, bubble columns, elytra, riptide, creative flight, and levitation
+- Looking up or down while swimming (pitch), flowing-water push, elytra, riptide, creative flight, and levitation
 - Entity collisions (boats, shulkers), pistons, and enchantments (soul speed, depth strider, swift sneak)
 - Shapes with random offsets (bamboo, pointed dripstone), bells, grindstones, chorus plants, double chests (treated as single), and dripleaf tilt timing (set `tilt=` yourself)
 - Changes from 1.21.2 on (new step-up algorithm, input rework). The target is 1.20.x through 1.21.1.

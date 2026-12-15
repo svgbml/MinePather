@@ -9,6 +9,9 @@ import java.util.List;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The collision scans against a plain reference scan of every block in the region grown by one, over random worlds. */
 class WorldScanTest {
@@ -85,5 +88,39 @@ class WorldScanTest {
             w.set(10, 63, 10, (BlockState) null);
             assertEquals(reference(w, b, null), w.collisionBoxes(b, null));
         }
+    }
+
+    /**
+     * An entity's box (a boat, 1.375 by 0.5625 in 1.20.1) blocks a player as a block of that shape would: the
+     * collision scans and noCollision see it (Entity.collide, CollisionGetter.noCollision: getEntityCollisions), the
+     * supporting-block search doesn't (it looks for blocks). Setting the boxes is an edit: the version changes.
+     */
+    @Test
+    void anEntityBoxBlocksLikeABlock() {
+        World w = new World().fill(-3, -1, -3, 3, -1, 3, "stone");
+        int v = w.version();
+        long key = w.contentKey = 42;
+        Box boat = new Box(0, 0, 0, 1.375, 0.5625, 1.375);
+        w.entityBoxes(List.of(boat));
+        assertNotEquals(v, w.version());
+        assertNotEquals(key, w.contentKey);
+        Box body = new Box(0.2, 0.3, 0.2, 0.8, 2.1, 0.8);
+        assertFalse(w.noCollision(body, null));
+        assertEquals(List.of(boat), w.collisionBoxes(body, null));
+        Box beside = new Box(1.5, 0, 1.5, 2.1, 1.8, 2.1);
+        assertTrue(w.noCollision(beside, null));
+        assertEquals(List.of(), w.collisionBoxes(beside, null));
+        assertEquals(List.of(0, -1, 0), toList(w.nearestTouching(new Box(0.2, -1e-6, 0.2, 0.8, 0.5, 0.8), null, 0.5, 0, 0.5)));
+        // a player dropped onto it stands on it
+        io.github.svgbml.minepather.core.physics.PlayerSim p = new io.github.svgbml.minepather.core.physics.PlayerSim(w, 0.5, 2, 0.5, 0);
+        for (int t = 0; t < 30; t++) p.tick(io.github.svgbml.minepather.core.physics.Inputs.none(0));
+        assertEquals(0.5625, p.y, 1e-9);
+        assertTrue(p.onGround);
+        w.entityBoxes(List.of());
+        assertTrue(w.noCollision(body, null));
+    }
+
+    private static List<Integer> toList(int[] a) {
+        return a == null ? null : List.of(a[0], a[1], a[2]);
     }
 }

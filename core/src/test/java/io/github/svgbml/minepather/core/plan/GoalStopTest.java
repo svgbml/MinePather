@@ -26,13 +26,13 @@ class GoalStopTest {
     @ValueSource(strings = {"roof edge", "pillar"})
     void theGoalOnAnEdgeIsReachedStandingStill(String what) {
         World w = roof(what.equals("pillar"));
-        Goal g = new Goal(1, 0, 10);
+        Goal.Block g = new Goal.Block(1, 0, 10);
         PlanSettings s = new PlanSettings();
         s.cpuTimeBudget = true;
         PlayerSim start = new PlayerSim(w, 1.5, 0, 0.5, 0);
         Plan plan = new Planner(w, new int[]{-3, -20, -2, 5, 4, 20}, g, s, 20).plan(start);
-        assertTrue(plan.complete(), what + ": " + plan.status());
-        assertEquals("found", plan.status(), what);
+        assertTrue(plan.complete(), what + ": " + plan.text());
+        assertEquals(Plan.Status.FOUND, plan.status(), what);
         PlayerSim p = start.copy();
         for (Inputs in : plan.inputs()) p.tick(in);
         assertTrue(g.reached(p), what + ": the plan ends at " + p.x + " " + p.y + " " + p.z);

@@ -8,5 +8,7 @@
   "key.minepather.checkpoint_look": "Add a checkpoint on the block I look at",
   "key.minepather.checkpoint_remove": "Remove the last checkpoint",
   "key.minepather.barriers": "Show barriers",
+  "key.minepather.zoom": "Zoom (hold; scroll zooms)",
+  "key.minepather.freecam": "Freecam",
   "key.minepather.find_next": "Go to the nearest block #find shows"
 }

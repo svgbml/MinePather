@@ -60,8 +60,8 @@ public record Trigger(int x1, int y1, int z1, int x2, int y2, int z2, int[] butt
     }
 
     /**
-     * An effect given or taken. The physics knows speed, slowness, jump boost, blindness (no sprinting), slow falling
-     * and levitation; others are left out.
+     * An effect given or taken. The physics knows speed, slowness, jump boost, blindness (no sprinting), slow falling,
+     * levitation, Dolphin's Grace and Fire Resistance; others are left out.
      *
      * @param name  as in /effect, without "minecraft:"; null for every effect (a plain "effect clear")
      * @param level amplifier + 1; 0 takes it away
@@ -106,7 +106,7 @@ public record Trigger(int x1, int y1, int z1, int x2, int y2, int z2, int[] butt
     private static final Pattern OLD = Pattern.compile(WHO + "effect " + SEL + " (?:minecraft:)?(?<name>\\w+)(?: (?<time>\\d+))?(?: (?<amp>\\d+))?(?: .*)?$");
     private static final Pattern FILTER = Pattern.compile("@[aprs](\\[[^\\]]*\\])");
     private static final String[] OLD_IDS = {null, "speed", "slowness", null, null, null, null, null, "jump_boost",
-            null, null, null, null, null, null, "blindness", null, null, null, null, null, null, null, null, null, "levitation"};
+            null, null, null, "fire_resistance", null, null, "blindness", null, null, null, null, null, null, null, null, null, "levitation"};
 
     /**
      * Where a matched command picks you (empty: anywhere), the command block at {@code at}; null if it can't be told.

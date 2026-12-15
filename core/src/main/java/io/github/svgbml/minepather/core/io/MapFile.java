@@ -106,6 +106,30 @@ public final class MapFile {
     }
 
     /**
+     * The given chunks ({chunkX, chunkZ} each) from {@code minY} to {@code maxY}: the box spans them all, and blocks
+     * outside them are air without reading the source there.
+     */
+    public static MapFile ofChunks(Source w, List<int[]> chunks, int minY, int maxY) {
+        if (chunks.isEmpty()) throw new IllegalArgumentException("no chunks");
+        java.util.Set<Long> in = new java.util.HashSet<>();
+        int x1 = Integer.MAX_VALUE, z1 = Integer.MAX_VALUE, x2 = Integer.MIN_VALUE, z2 = Integer.MIN_VALUE;
+        for (int[] c : chunks) {
+            in.add(chunkKey(c[0], c[1]));
+            x1 = Math.min(x1, c[0]);
+            z1 = Math.min(z1, c[1]);
+            x2 = Math.max(x2, c[0]);
+            z2 = Math.max(z2, c[1]);
+        }
+        Source only = (x, y, z) -> in.contains(chunkKey(x >> 4, z >> 4)) ? w.get(x, y, z) : null;
+        return of(only, x1 << 4, minY, z1 << 4, (x2 << 4) + 15, maxY, (z2 << 4) + 15);
+    }
+
+    /** One long for a chunk's x and z. */
+    public static long chunkKey(int chunkX, int chunkZ) {
+        return (long) chunkX << 32 | (chunkZ & 0xffffffffL);
+    }
+
+    /**
      * Builds a map a part at a time: {@link #step} reads blocks until a deadline and picks up where it stopped, so a
      * big export can be spread over many game ticks instead of freezing the game.
      */
@@ -232,7 +256,7 @@ public final class MapFile {
      * What is wrong with a map read from a file, or null: checked once here, so a cut-off or hand-edited file fails
      * with a message instead of somewhere in {@link #toWorld}.
      */
-    String validate() {
+    public String validate() {
         if (mc == null) return "no mc version";
         if (origin == null || origin.length != 3) return "origin needs x, y, z";
         if (size == null || size.length != 3) return "size needs x, y, z";

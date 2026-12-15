@@ -119,4 +119,16 @@ class GazeTest {
         }
         assertTrue(g.pitch < 0, "looks up the ladder: " + g.pitch);
     }
+
+    /** A swim goes where the view points (Player.travel), and plans swim level: level() looks level at once. */
+    @Test
+    void levelLooksLevelAtOnce() {
+        Gaze g = new Gaze(30, 40);
+        g.step(30, 50);
+        g.level();
+        assertEquals(0, g.pitch);
+        assertEquals(30, g.yaw, 1e-6);
+        g.step();
+        assertEquals(0, g.pitch, "and stays level: no speed left over");
+    }
 }

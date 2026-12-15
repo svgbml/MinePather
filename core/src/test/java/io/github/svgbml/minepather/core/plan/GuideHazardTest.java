@@ -26,9 +26,9 @@ class GuideHazardTest {
     void lavaAcrossTheCorridorCutsIt() {
         World w = corridor();
         w.fill(-3, 0, 0, 3, 0, 0, "lava[level=6]");
-        Goal g = new Goal(8, 0, 0);
-        GuideMap m = new GuideMap(w, BOUNDS, g, 3, Set.of());
-        assertEquals(Double.POSITIVE_INFINITY, m.h(new PlayerSim(w, -7.5, 0, 0.5, 0), g));
+        Goal.Block g = new Goal.Block(8, 0, 0);
+        GuideMap m = new GuideMap(w, BOUNDS, GuideParams.of(g, 3, Set.of()));
+        assertEquals(Double.POSITIVE_INFINITY, m.h(new PlayerSim(w, -7.5, 0, 0.5, 0)));
     }
 
     @Test
@@ -36,9 +36,9 @@ class GuideHazardTest {
         // someone clicks on a berry bush: the search gets there, so the guide must too
         World w = corridor();
         w.fill(8, 0, 0, 8, 0, 0, "sweet_berry_bush[age=3]");
-        Goal g = new Goal(8, 0, 0);
-        GuideMap m = new GuideMap(w, BOUNDS, g, 3, Set.of());
-        assertTrue(m.h(new PlayerSim(w, -7.5, 0, 0.5, 0), g) < Double.POSITIVE_INFINITY);
+        Goal.Block g = new Goal.Block(8, 0, 0);
+        GuideMap m = new GuideMap(w, BOUNDS, GuideParams.of(g, 3, Set.of()));
+        assertTrue(m.h(new PlayerSim(w, -7.5, 0, 0.5, 0)) < Double.POSITIVE_INFINITY);
     }
 
     @Test
@@ -46,25 +46,25 @@ class GuideHazardTest {
         // PlanSettings.avoidHazards off: the planner walks through, so the guide must lead there
         World w = corridor();
         w.fill(-3, 0, 0, 3, 0, 0, "lava[level=6]");
-        Goal g = new Goal(8, 0, 0);
-        GuideMap m = new GuideMap(w, BOUNDS, g, 3, Set.of(), 0, 0, null, 0, false);
-        assertTrue(m.h(new PlayerSim(w, -7.5, 0, 0.5, 0), g) < Double.POSITIVE_INFINITY);
+        Goal.Block g = new Goal.Block(8, 0, 0);
+        GuideMap m = new GuideMap(w, BOUNDS, GuideParams.of(g, 3, Set.of()).withAvoidHazards(false));
+        assertTrue(m.h(new PlayerSim(w, -7.5, 0, 0.5, 0)) < Double.POSITIVE_INFINITY);
         // and the cache tells the two apart
         GuideCache c = new GuideCache();
-        GuideMap on = c.get(w, BOUNDS, g, 3, Set.of(), 0, 0, null, 0, true);
-        assertNotSame(on, c.get(w, BOUNDS, g, 3, Set.of(), 0, 0, null, 0, false));
+        GuideMap on = c.get(w, BOUNDS, GuideParams.of(g, 3, Set.of()));
+        assertNotSame(on, c.get(w, BOUNDS, GuideParams.of(g, 3, Set.of()).withAvoidHazards(false)));
     }
 
     @Test
     void aLitCampfireFloorCutsTheCorridorAndAnOutOneOrMagmaDoesNot() {
-        Goal g = new Goal(8, 0, 0);
+        Goal.Block g = new Goal.Block(8, 0, 0);
         PlayerSim p = new PlayerSim(corridor(), -7.5, 0, 0.5, 0);
         for (String floor : new String[]{"campfire[lit=true]", "campfire[lit=false]", "magma_block"}) {
             // the floor of the corridor itself, from x -3 to 3: no way past without standing on it
             World w = corridor();
             w.fill(-3, -1, 0, 3, -1, 0, floor);
             p.world = w;
-            double h = new GuideMap(w, BOUNDS, g, 3, Set.of()).h(p, g);
+            double h = new GuideMap(w, BOUNDS, GuideParams.of(g, 3, Set.of())).h(p);
             // magma is safe to sneak over, and the planner sneaks
             if (floor.equals("campfire[lit=true]")) assertEquals(Double.POSITIVE_INFINITY, h, floor);
             else assertTrue(h < Double.POSITIVE_INFINITY, floor);
@@ -74,8 +74,8 @@ class GuideHazardTest {
     @Test
     void anOpenCorridorConnects() {
         World w = corridor();
-        Goal g = new Goal(8, 0, 0);
-        GuideMap m = new GuideMap(w, BOUNDS, g, 3, Set.of());
-        assertTrue(m.h(new PlayerSim(w, -7.5, 0, 0.5, 0), g) < Double.POSITIVE_INFINITY);
+        Goal.Block g = new Goal.Block(8, 0, 0);
+        GuideMap m = new GuideMap(w, BOUNDS, GuideParams.of(g, 3, Set.of()));
+        assertTrue(m.h(new PlayerSim(w, -7.5, 0, 0.5, 0)) < Double.POSITIVE_INFINITY);
     }
 }

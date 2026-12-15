@@ -22,8 +22,9 @@ OFF_MOVEMENT = F(0.500001)  # getBlockPosBelowThatAffectsMyMovement
 OFF_LEGACY = F(0.2)         # getOnPosLegacy
 STEP = F06                  # maxUpStep
 HALF_W = F(F(0.6) / 2)
-HEIGHT = {"standing": F(1.8), "crouching": F(1.5), "swimming": F(0.6)}
-EYE = {"standing": F(1.62), "crouching": F(1.27), "swimming": F(0.4)}
+# "spin": a riptide's spin (Pose.SPIN_ATTACK, 0.6 by 0.6, eye 0.4)
+HEIGHT = {"standing": F(1.8), "crouching": F(1.5), "swimming": F(0.6), "spin": F(0.6)}
+EYE = {"standing": F(1.62), "crouching": F(1.27), "swimming": F(0.4), "spin": F(0.4)}
 
 
 @dataclass
@@ -38,6 +39,10 @@ class Inputs:
     sprint: bool = False
     use_item: bool = False
     yaw: float | None = None
+    # an item tick: the hotbar slot in hand (-1: none, use_item is then a plain use key) and the aim's pitch
+    # (None keeps the pitch)
+    slot: int = -1
+    pitch: float | None = None
 
 
 def _box(x, y, z, pose):
@@ -73,8 +78,9 @@ def _hd2(v):
 
 class Player:
     def __init__(self, world, x, y, z, yaw=0.0, *, speed=0, slowness=0, jump_boost=0,
-                 slow_falling=False):
-        """speed / slowness / jump_boost are effect levels (0 = none, 1 = level I)."""
+                 slow_falling=False, hotbar=None):
+        """speed / slowness / jump_boost are effect levels (0 = none, 1 = level I). hotbar: item specs by slot, of
+        which only tridents do anything here ("trident", "trident:riptide:3"); a string is slot 0 alone."""
         self.world = world
         self.x, self.y, self.z = float(x), float(y), float(z)
         self.vx = self.vy = self.vz = 0.0
@@ -83,6 +89,8 @@ class Player:
         self.speed_effect, self.slowness, self.jump_boost = speed, slowness, jump_boost
         self.slow_falling = slow_falling
         self.sprinting = self.crouching = self.jumping = self.sneak_key = False
+        # sprint swimming (Entity.updateSwimming): gives the 0.6-high pose
+        self.swimming = False
         self.xxa = self.zza = 0.0
         self.speed = F(self._attribute_speed())
         self.no_jump_delay = 0
@@ -95,6 +103,19 @@ class Player:
         self.water_height = self.lava_height = 0.0
         self.ticks = 0
         self.events = []
+        # items: the Riptide level per slot holding a trident (0: a plain one), the slot in use and for how many
+        # ticks, the camera's pitch, the spin's ticks left, and the uses that did nothing
+        if isinstance(hotbar, str):
+            hotbar = [hotbar]
+        self.tridents = {}
+        for k, spec in enumerate(hotbar or []):
+            if spec and spec.split(":")[0] == "trident":
+                parts = spec.split(":")
+                self.tridents[k] = int(parts[2]) if len(parts) == 3 and parts[1] == "riptide" else 0
+        self.using, self.used_ticks = -1, 0
+        self.pitch = F(0.0)
+        self.spin_ticks = 0
+        self.failed_uses = 0
         # start on the ground if spawned standing on something
         self.on_ground = not self._no_collision(move(self.bb, 0, -1e-6, 0))
         # the eye was in water at the last fluid check (under_water reads it a tick late); as if it had stood there
@@ -142,7 +163,8 @@ class Player:
 
     def state(self):
         return dict(tick=self.ticks, x=self.x, y=self.y, z=self.z, vx=self.vx, vy=self.vy, vz=self.vz,
-                    yaw=self.yaw, on_ground=self.on_ground, sprinting=self.sprinting, pose=self.pose,
+                    yaw=self.yaw, on_ground=self.on_ground, sprinting=self.sprinting, swimming=self.swimming,
+                    pose=self.pose,
                     crouching=self.crouching, in_water=self.in_water, in_lava=self.in_lava,
                     climbing=self._on_climbable(), fall_distance=self.fall_distance,
                     horizontal_collision=self.horizontal_collision)
@@ -151,28 +173,46 @@ class Player:
     def tick(self, inp=None):
         inp = inp or Inputs()
         self.ticks += 1
+        if self.spin_ticks > 0:
+            self.spin_ticks -= 1
         if inp.yaw is not None:
             self.yaw = F(inp.yaw)
+        if inp.pitch is not None:
+            self.pitch = F(inp.pitch)
+        # the item keys are handled before the tick (handleKeybinds), so a use sees the water of the tick before
+        was_in_water = self.in_water
         prev_sneak = self.sneak_key
         self.sneak_key = inp.sneak
         self._update_fluids()  # Entity.baseTick
+        self._update_swimming()
 
         # LocalPlayer.aiStep: keyboard input, sneaking, sprinting
         # LocalPlayer.aiStep decides crouching from input.shiftKeyDown *before* input.tick() reads the keys,
         # so the sneak slowdown starts (and ends) one tick after the key (checked in the 1.20.1 jar and in-game)
-        self.crouching = self._can_enter("crouching") and (prev_sneak or not self._can_enter("standing"))
+        self.crouching = not self.swimming and self._can_enter("crouching") and \
+            (prev_sneak or not self._can_enter("standing"))
+        # an item tick uses the slot's item; a plain use key slows you as an item in use
+        if inp.slot >= 0:
+            item = self._use_item(inp, was_in_water)
+        else:
+            self.using, self.used_ticks = -1, 0  # no slot named: the use key let go
+            item = inp.use_item
         fwd = float(inp.forward) - float(inp.back)
         left = float(inp.left) - float(inp.right)
         if self.crouching or (self.pose == "swimming" and not self.in_water):
             fwd, left = F(fwd * F03), F(left * F03)
-        if inp.use_item:
+        if item:
             fwd, left = F(fwd * F02), F(left * F02)
         enough = fwd > F1EM5 if self.under_water else fwd >= 0.8
         if not self.sprinting and (not self.in_water or self.under_water) and enough \
-                and inp.sprint and not inp.use_item:
+                and inp.sprint and not item:
             self._set_sprinting(True)
-        if self.sprinting and (not fwd > F1EM5 or (self.horizontal_collision and not self.minor_collision)
-                               or (self.in_water and not self.under_water)):
+        if self.swimming:
+            # a swim isn't stopped by a wall or by coming up: only out of the water, or adrift without forward
+            if (not self.on_ground and not inp.sneak and not fwd > F1EM5) or not self.in_water:
+                self._set_sprinting(False)
+        elif self.sprinting and (not fwd > F1EM5 or (self.horizontal_collision and not self.minor_collision)
+                                 or (self.in_water and not self.under_water)):
             self._set_sprinting(False)
         if self.in_water and inp.sneak:
             self.vy -= F004
@@ -207,11 +247,63 @@ class Player:
 
         # Player.tick: updatePlayerPose
         if self._can_enter("swimming"):
-            want = "crouching" if inp.sneak else "standing"
+            want = "swimming" if self.swimming else "spin" if self.spin_ticks > 0 else "crouching" if inp.sneak \
+                else "standing"
             if not self._can_enter(want):
                 want = "crouching" if self._can_enter("crouching") else "swimming"
             self.pose = want
         return self.state()
+
+    # --- items: a riptide trident ---------------------------------------------
+    def _use_item(self, inp, was_in_water):
+        """An item tick: holds a trident (TridentItem.use: riptide only in water) and lets it go (releaseUsing).
+        Returns whether an item is in use for this tick's movement."""
+        slot = inp.slot
+        if self.using >= 0 and self.using != slot:
+            self.using, self.used_ticks = -1, 0
+        level = self.tridents.get(slot)
+        if not inp.use_item:
+            if self.using >= 0:
+                if level is not None:
+                    self._release_trident(slot, level, was_in_water)
+                self.using, self.used_ticks = -1, 0
+            return False
+        if level is None:
+            self.failed_uses += 1
+            return False
+        if self.using < 0:
+            if level > 0 and not was_in_water:  # no rain in this sim
+                self.failed_uses += 1
+                return False
+            self.using, self.used_ticks = slot, 1
+        else:
+            self.used_ticks += 1
+        return True
+
+    def _release_trident(self, slot, level, was_in_water):
+        """TridentItem.releaseUsing: after 10 ticks a plain trident is thrown; riptide in water pushes you along the
+        look by 3(1 + k)/4, spins you for 20 ticks, and on the ground moves you 1.2 up first."""
+        if self.used_ticks < 10:
+            return
+        if level <= 0:
+            del self.tridents[slot]
+            return
+        if not was_in_water:
+            return
+        yr, xr = F(self.yaw * DEG), F(self.pitch * DEG)
+        f1 = F(-sin(yr) * cos(xr))
+        f2 = F(-sin(xr))
+        f3 = F(cos(yr) * cos(xr))
+        f4 = F(math.sqrt(F(F(F(f1 * f1) + F(f2 * f2)) + F(f3 * f3))))
+        f5 = F(3.0 * F(F(1.0 + level) / 4.0))
+        k = F(f5 / f4)
+        f1, f2, f3 = F(f1 * k), F(f2 * k), F(f3 * k)
+        self.vx += f1
+        self.vy += f2
+        self.vz += f3
+        self.spin_ticks = 20
+        if self.on_ground:
+            self._move(0.0, 1.1999999284744263, 0.0)
 
     def _set_sprinting(self, on):
         self.sprinting = on
@@ -234,6 +326,9 @@ class Player:
 
     # --- LivingEntity.travel -------------------------------------------------
     def _travel(self):
+        # Player.travel: a swim pulls vy towards the look's y by 0.06 (looking level here: the inputs have no pitch)
+        if self.swimming:
+            self.vy += (0.0 - self.vy) * 0.06
         falling = self.vy <= 0
         grav = 0.01 if falling and self.slow_falling else 0.08
         if falling and self.slow_falling:
@@ -473,14 +568,18 @@ class Player:
         if self.on_ground:
             if self.fall_distance > 0:
                 n = st.name if st else "air"
+                # what the block's fallOn passes on: a bed half the distance (BedBlock), powder snow nothing
                 mult = 1.0
+                fd = self.fall_distance
                 if n == "slime_block" and not self.sneak_key:
                     mult = 0.0
                 elif n in ("hay_block", "honey_block"):
                     mult = 0.2
                 elif B.is_bed(n):
-                    mult = 0.5
-                dmg = max(0, math.ceil(F((self.fall_distance - 3.0 - self.jump_boost) * mult)))
+                    fd = F(fd * 0.5)
+                elif n == "powder_snow":
+                    mult = 0.0
+                dmg = max(0, math.ceil(F((fd - 3.0 - self.jump_boost) * mult)))
                 self.events.append(("land", self.ticks, self.fall_distance, dmg, n))
             self.fall_distance = 0.0
         elif dy < 0:
@@ -517,6 +616,8 @@ class Player:
                     if st is None:
                         continue
                     n = st.name
+                    if n == "bubble_column":
+                        self._bubble_column(x, y, z, st.props.get("drag", "true") != "false")
                     custom = w.stuck(st)
                     if custom:
                         self._make_stuck(custom)
@@ -533,6 +634,16 @@ class Player:
                         else:
                             self.vy = -0.05
                         self.fall_distance = 0.0
+
+    def _bubble_column(self, x, y, z, drag):
+        """BubbleColumnBlock.entityInside: the top block (air above) throws you up by 0.1 a tick to 1.8, or drags by 0.03
+        to 0.9 (Entity.onAboveBubbleCol); any other lifts by 0.06 to 0.7, or drags by 0.03 to 0.3, and resets the fall
+        (onInsideBubbleColumn)."""
+        if self.world.get(x, y + 1, z) is None:
+            self.vy = max(-0.9, self.vy - 0.03) if drag else min(1.8, self.vy + 0.1)
+        else:
+            self.vy = max(-0.3, self.vy - 0.03) if drag else min(0.7, self.vy + 0.06)
+            self.fall_distance = 0.0
 
     def _make_stuck(self, mult):
         self.fall_distance = 0.0
@@ -578,6 +689,15 @@ class Player:
         ep = (math.floor(self.x), math.floor(eye), math.floor(self.z))
         h = self.world.fluid_height(ep, "water")
         return h > 0 and F(ep[1] + h) > eye
+
+    def _update_swimming(self):
+        """Entity.updateSwimming, after the fluid checks: a swim goes on while sprinting in water; it starts sprinting with
+        the eyes under water and water in the feet's block."""
+        if self.swimming:
+            self.swimming = self.sprinting and self.in_water
+        else:
+            self.swimming = self.sprinting and self.under_water and \
+                self.world.fluid(self.world.get(*self._block_pos())) == "water"
 
     def _update_fluids(self):
         """Entity.baseTick: water, lava and the eye."""

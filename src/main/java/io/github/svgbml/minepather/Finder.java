@@ -87,6 +87,7 @@ final class Finder {
         return what != null;
     }
 
+
     // ---- starting and stopping
 
     /** Hunts the blocks whose ids match {@code names} (see Hunt.matches); returns why not, or null. */
@@ -446,12 +447,13 @@ final class Finder {
             } else lines.add("none in the loaded chunks");
         }
         lines.add(MinePatherClient.findNextKey.getTranslatedKeyMessage().getString() + " goes there · #find off ends it");
-        int right = Compat.guiWidth(mc) - 4, y = 4;
+        int right = Compat.guiWidth(mc) - 4, y = 4, widest = 0;
+        for (String s : lines) widest = Math.max(widest, mc.font.width(s));
+        g.panel(right - widest - 4, y - 3, right + 3, y + 10 * lines.size() + 1);
         for (int i = 0; i < lines.size(); i++) {
             String s = lines.get(i);
             int w = mc.font.width(s);
-            g.fill(right - w - 2, y - 1, right + 2, y + 9, 0x90000000);
-            g.text(mc.font, s, right - w, y, i == 0 ? colour : Screens.GREY);
+            g.text(mc.font, s, right - w, y, i == 0 ? colour : Gfx.MUTED);
             y += 10;
         }
     }
@@ -460,10 +462,10 @@ final class Finder {
      * Where the feet go to reach the block at {x, y, z}: on it when there's room (a head on the floor), else on the
      * floor beside it (a head on a wall), else on top of it.
      */
-    static Goal goalNear(ClientLevel lvl, int[] at) {
+    static Goal.Block goalNear(ClientLevel lvl, int[] at) {
         BlockPos pos = new BlockPos(at[0], at[1], at[2]);
         BlockPos feet = MinePatherClient.feetOn(lvl, pos);
-        if (MinePatherClient.room(lvl, feet)) return new Goal(feet.getX(), feet.getY(), feet.getZ());
+        if (MinePatherClient.room(lvl, feet)) return new Goal.Block(feet.getX(), feet.getY(), feet.getZ());
         for (Direction d : new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST}) {
             BlockPos side = pos.relative(d);
             for (int k = 0; k < 3; k++, side = side.below()) {
@@ -471,13 +473,13 @@ final class Finder {
                 BlockPos under = side.below();
                 if (!lvl.getBlockState(under).getCollisionShape(lvl, under).isEmpty()) {
                     BlockPos f = MinePatherClient.feetOn(lvl, under);
-                    return new Goal(f.getX(), f.getY(), f.getZ());
+                    return new Goal.Block(f.getX(), f.getY(), f.getZ());
                 }
             }
         }
         BlockPos top = pos.above();
         while (!MinePatherClient.room(lvl, top) && top.getY() < Compat.maxY(lvl)) top = top.above();
-        return new Goal(top.getX(), top.getY(), top.getZ());
+        return new Goal.Block(top.getX(), top.getY(), top.getZ());
     }
 
     /** Text for #find list: the nearest few still to find. */

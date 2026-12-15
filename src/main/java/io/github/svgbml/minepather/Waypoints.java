@@ -3,6 +3,8 @@ package io.github.svgbml.minepather;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import io.github.svgbml.minepather.core.io.WaypointFiles;
+import io.github.svgbml.minepather.core.io.WaypointFiles.Waypoint;
 import io.github.svgbml.minepather.core.plan.Goal;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -23,30 +25,24 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 /**
- * The waypoints Xaero's Minimap and JourneyMap saved for the world and dimension you are in, read from their files
- * (never written), to use as a goal or a checkpoint. Their layouts, as the mods write them:
+ * The waypoints Xaero's Minimap, JourneyMap and VoxelMap saved for the world and dimension you are in, read from
+ * their files (never written), to use as a goal or a checkpoint. Their layouts, as the mods write them:
  * <ul>
  * <li>Xaero: {@code xaero/minimap/} (before mod version 24.3, {@code XaeroWaypoints/}), then the save's folder name or
  * {@code Multiplayer_<address>} (no port; {@code :} as {@code §}, {@code _} as {@code %us%}), then {@code dim%0},
- * {@code dim%-1} or {@code dim%1}, then text files with a line per waypoint:
- * {@code waypoint:name:initials:x:y:z:color:disabled:type:set:...} ({@code §§} for a colon in the name, {@code ~} for
- * an unknown y).</li>
+ * {@code dim%-1} or {@code dim%1}, then text files with a line per waypoint (read by core WaypointFiles.parseXaero).</li>
  * <li>JourneyMap: {@code journeymap/data/sp/<save folder>/waypoints/} or {@code journeymap/data/mp/<server name, with
  * runs of other characters than letters, digits and _ as ~>[_<world id>]/waypoints/}. JourneyMap 6 (1.21) keeps them
  * all in {@code WaypointData.dat}, plain NBT ({@code waypoints: {<id>: {name, pos: {x, y, z, dimension}}}}); before,
  * a JSON file each ({@code name, x, y, z, dimensions: [...]}), with nether waypoints at overworld scale (8 times).</li>
+ * <li>VoxelMap: {@code <save>/data/voxelmap/way.points} in singleplayer (newer versions), else
+ * {@code voxelmap/<save folder or server address>.points}, else (old versions)
+ * {@code mods/mamiyaotaru/voxelmap/<same>.points}; one file for all dimensions (read by core
+ * WaypointFiles.parseVoxelMap, which notes the format).</li>
  * </ul>
  */
 final class Waypoints {
     private Waypoints() {
-    }
-
-    /** A waypoint; y is null when the mod didn't know the height. */
-    record Waypoint(String name, int x, Integer y, int z, String from) {
-        @Override
-        public String toString() {
-            return name + ": " + x + " " + (y == null ? "?" : y) + " " + z + " (" + from + ")";
-        }
     }
 
     private static final Gson GSON = new Gson();
@@ -72,6 +68,11 @@ final class Waypoints {
         } catch (Exception e) {
             // same
         }
+        try {
+            voxelMap(mc, game, dim, out);
+        } catch (Exception e) {
+            // same
+        }
         cached = out;
         cachedFor = key;
         cachedAt = System.currentTimeMillis();
@@ -93,10 +94,10 @@ final class Waypoints {
     }
 
     /** Where the feet go: the waypoint's block, or for one without a height the top of its column (chunk loaded). */
-    static Goal goal(Minecraft mc, Waypoint w) {
-        if (w.y() != null) return new Goal(w.x(), w.y(), w.z());
+    static Goal.Block goal(Minecraft mc, Waypoint w) {
+        if (w.y() != null) return new Goal.Block(w.x(), w.y(), w.z());
         if (mc.level == null || !Compat.loaded(mc.level, w.x() >> 4, w.z() >> 4)) return null;
-        return new Goal(w.x(), mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, w.x(), w.z()), w.z());
+        return new Goal.Block(w.x(), mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, w.x(), w.z()), w.z());
     }
 
     // ---- Xaero's Minimap
@@ -117,24 +118,9 @@ final class Waypoints {
             Path w = child(root, world);
             if (w == null || !Files.isDirectory(w.resolve(folder))) continue;
             try (Stream<Path> files = Files.list(w.resolve(folder))) {
-                for (Path f : (Iterable<Path>) files::iterator) {
-                    if (!f.getFileName().toString().endsWith(".txt")) continue;
-                    for (String line : Files.readAllLines(f, StandardCharsets.UTF_8)) {
-                        String[] t = line.split(":", -1);
-                        if (!t[0].equals("waypoint") || t.length < 10) continue;
-                        try {
-                            String name = switch (t[1]) {
-                                case "gui.xaero_deathpoint" -> "Latest Death";
-                                case "gui.xaero_deathpoint_old" -> "Old Death";
-                                default -> t[1].replace("§§", ":");
-                            };
-                            out.add(new Waypoint(name, Integer.parseInt(t[3]), t[4].equals("~") ? null : Integer.valueOf(t[4]),
-                                    Integer.parseInt(t[5]), "Xaero"));
-                        } catch (NumberFormatException e) {
-                            // a line it doesn't understand
-                        }
-                    }
-                }
+                for (Path f : (Iterable<Path>) files::iterator)
+                    if (f.getFileName().toString().endsWith(".txt"))
+                        out.addAll(WaypointFiles.parseXaero(Files.readString(f, StandardCharsets.UTF_8)));
             }
             return; // the newer folder wins: the older one is what it was moved from
         }
@@ -151,6 +137,41 @@ final class Waypoints {
 
     private static String xaeroName(String s) {
         return s.replace("_", "%us%").replace("/", "%fs%").replace("\\", "%bs%");
+    }
+
+    // ---- VoxelMap
+
+    private static void voxelMap(Minecraft mc, Path game, String dim, List<Waypoint> out) throws IOException {
+        List<Path> files = new ArrayList<>();
+        String world;
+        var sp = mc.getSingleplayerServer();
+        if (sp != null) {
+            files.add(sp.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("data").resolve("voxelmap")
+                    .resolve("way.points"));
+            world = Config.saveFolder(mc);
+        } else if (mc.getCurrentServer() != null) {
+            world = mc.getCurrentServer().ip;
+            if (world.endsWith(":25565")) world = world.substring(0, world.length() - ":25565".length());
+        } else return;
+        if (world != null) {
+            String name = voxelName(world) + ".points";
+            for (Path dir : List.of(game.resolve("voxelmap"), game.resolve("mods").resolve("mamiyaotaru").resolve("voxelmap"))) {
+                Path f = child(dir, name, false);
+                if (f != null) files.add(f);
+            }
+        }
+        for (Path f : files) {
+            if (!Files.isRegularFile(f)) continue;
+            out.addAll(WaypointFiles.parseVoxelMap(Files.readString(f, StandardCharsets.UTF_8), dim));
+            return; // the newest place wins: VoxelMap moved the file from the older ones
+        }
+    }
+
+    /** A world or server name the way VoxelMap names its file (TextUtils.scrubNameFile). */
+    private static String voxelName(String s) {
+        return s.replace("<", "~less~").replace(">", "~greater~").replace(":", "~colon~").replace("\"", "~quote~")
+                .replace("/", "~slash~").replace("\\", "~backslash~").replace("|", "~pipe~").replace("?", "~question~")
+                .replace("*", "~star~");
     }
 
     // ---- JourneyMap
@@ -258,9 +279,15 @@ final class Waypoints {
 
     /** The folder in dir called name, in any case (the mods keep the case of the address as typed), or null. */
     private static Path child(Path dir, String name) throws IOException {
+        return child(dir, name, true);
+    }
+
+    /** The folder (or with {@code folder} false, the file) in dir called name, in any case, or null. */
+    private static Path child(Path dir, String name, boolean folder) throws IOException {
         if (!Files.isDirectory(dir)) return null;
         try (Stream<Path> dirs = Files.list(dir)) {
-            return dirs.filter(d -> Files.isDirectory(d) && d.getFileName().toString().equalsIgnoreCase(name)).findFirst().orElse(null);
+            return dirs.filter(d -> (folder ? Files.isDirectory(d) : Files.isRegularFile(d))
+                    && d.getFileName().toString().equalsIgnoreCase(name)).findFirst().orElse(null);
         }
     }
 }

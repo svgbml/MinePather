@@ -82,7 +82,7 @@ final class RandomRoutes {
             pool.submit(() -> {
                 try {
                     World w = worlds.get();
-                    Goal g = new Goal(p.to()[0], p.to()[1], p.to()[2]);
+                    Goal.Block g = new Goal.Block(p.to()[0], p.to()[1], p.to()[2]);
                     PlayerSim start = new PlayerSim(w, p.from()[0] + 0.5, p.from()[1], p.from()[2] + 0.5, 0);
                     // whole-map rough map: is there a way at all (as far as it knows)?
                     CoarseMap c = new CoarseMap(w, w.bounds(), g, 3, start);

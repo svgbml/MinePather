@@ -139,6 +139,21 @@ def test_fall_damage():
     assert [e for e in p.events if e[0] == "land"][0][3] == 7
 
 
+def test_bed_halves_the_fall_distance():
+    # BedBlock.fallOn passes fallDistance * 0.5 on, before the 3 safe blocks come off: 12 blocks do 3, 16 do 5
+    for drop, damage in ((12, 3), (16, 5)):
+        p = Player(flat().set(0, 0, 0, "red_bed[facing=south,part=foot]"), 0.5, 0.5625 + drop, 0.5)
+        run(p, [Inputs()] * 80, 80)
+        assert [e for e in p.events if e[0] == "land"][0][3] == damage
+
+
+def test_powder_snow_catches_any_fall():
+    p = Player(flat().set(0, 0, 0, "powder_snow"), 0.5, 30.9, 0.5)
+    run(p, [Inputs()] * 80, 80)
+    land = [e for e in p.events if e[0] == "land"][0]
+    assert land[2] > 25 and land[3] == 0
+
+
 def test_ice_faster_soul_sand_slower():
     def top_speed(block):
         w = World().fill(-5, -1, -5, 5, -1, 300, block)
@@ -293,3 +308,32 @@ def test_sneak_slows_one_tick_after_the_key():
     a.tick(Inputs(forward=True, sneak=True))
     b.tick(Inputs(forward=True))
     assert a.z < b.z - 0.05
+
+
+def test_riptide_push():
+    """A riptide III trident held 10 ticks in deep water, let go looking straight up: the motion gains 3 up, the
+    spin pose comes for 20 ticks; held 9 ticks it does nothing, and on dry land it can't even start."""
+    w = World()
+    w.fill(-4, -1, -4, 4, -1, 4, "stone")
+    w.fill(-4, 0, -4, 4, 4, 4, "water")
+    p = Player(w, 0.5, 2, 0.5, hotbar="trident:riptide:3")
+    for _ in range(10):
+        p.tick(Inputs())
+    up = dict(slot=0, pitch=-90.0)
+    for _ in range(9):
+        p.tick(Inputs(use_item=True, **up))
+    vy = p.vy
+    p.tick(Inputs(**up))
+    assert p.spin_ticks == 0 and abs(p.vy - vy) < 0.1
+    for _ in range(10):
+        p.tick(Inputs(use_item=True, **up))
+    before = p.vy
+    p.tick(Inputs(**up))
+    assert p.spin_ticks == 20 and p.pose == "spin"
+    assert p.vy > before + 2.0
+    dry = World()
+    dry.fill(-4, -1, -4, 4, -1, 4, "stone")
+    q = Player(dry, 0.5, 0, 0.5, hotbar="trident:riptide:3")
+    for _ in range(11):
+        q.tick(Inputs(use_item=True, **up))
+    assert q.failed_uses == 11 and q.using == -1

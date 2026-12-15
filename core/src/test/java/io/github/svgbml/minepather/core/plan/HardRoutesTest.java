@@ -1,6 +1,7 @@
 package io.github.svgbml.minepather.core.plan;
 
 import io.github.svgbml.minepather.core.world.World;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -56,5 +57,13 @@ class HardRoutesTest {
         RouteRunner.Result r = run(name);
         assertTrue(r.reached(), name + ": " + r);
         assertTrue(r.plans() <= maxPlans, name + " took " + r.plans() + " plans: " + r);
+    }
+
+    /** A lake 30 across, 3 deep, from shore to shore: a swim the whole way, in one plan. */
+    @Test
+    void swimsAcrossALake() {
+        RouteRunner.Result r = run("lake");
+        assertTrue(r.reached(), "lake: " + r);
+        assertTrue(r.plans() <= 2, "lake took " + r.plans() + " plans: " + r);
     }
 }

@@ -94,6 +94,15 @@ public final class Gaze {
         return Math.max(MAX_UP, Math.min(MAX_DOWN, p));
     }
 
+    /**
+     * Looks level at once, and aims there: a sprint swim goes up or down as the view points (Player.travel), and plans
+     * swim with the view level.
+     */
+    public void level() {
+        pitch = targetPitch = 0;
+        pitchSpeed = 0;
+    }
+
     /** One tick toward the aim (the last one given). */
     public void step() {
         step(targetYaw, targetPitch);

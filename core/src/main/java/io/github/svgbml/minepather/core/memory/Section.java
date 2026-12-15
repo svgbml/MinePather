@@ -11,8 +11,9 @@ import java.util.List;
  * @param at     the block positions the player stood in (feet), in walking order
  * @param most   the position stood on for the most ticks, for display
  * @param walked when it was walked
+ * @param blocks per position, the blocks under the feet and at the feet (see {@link #token}); empty if not known
  */
-public record Section(Kind kind, int number, int route, List<Pos> at, Pos most, LocalDate walked) {
+public record Section(Kind kind, int number, int route, List<Pos> at, Pos most, LocalDate walked, List<String> blocks) {
     public enum Kind {
         GROUND("ground"), UP_CLIMB("up-climb"), ACROSS_CLIMB("across-climb"), PLATFORM("platform"), TOP_PLATFORM("top-platform");
 
@@ -48,6 +49,41 @@ public record Section(Kind kind, int number, int route, List<Pos> at, Pos most, 
 
     public Section {
         at = List.copyOf(at);
+        blocks = List.copyOf(blocks);
+        if (!blocks.isEmpty() && blocks.size() != at.size())
+            throw new IllegalArgumentException(blocks.size() + " blocks for " + at.size() + " positions");
+    }
+
+    /** A section whose blocks aren't known. */
+    public Section(Kind kind, int number, int route, List<Pos> at, Pos most, LocalDate walked) {
+        this(kind, number, route, at, most, walked, List.of());
+    }
+
+    /** A position's token: the block names under the feet and at the feet, {@code under/feet}; {@code ?} for a name not known. */
+    public static String token(String under, String feet) {
+        return (under == null ? "?" : under) + "/" + (feet == null ? "?" : feet);
+    }
+
+    /** The block under the feet at position i, or null if not known. */
+    public String under(int i) {
+        return part(i, 0);
+    }
+
+    /** The block at the feet at position i, or null if not known. */
+    public String feet(int i) {
+        return part(i, 1);
+    }
+
+    private String part(int i, int k) {
+        if (blocks.isEmpty()) return null;
+        String[] t = blocks.get(i).split("/", 2);
+        if (t.length < 2 || t[k].isEmpty() || t[k].equals("?")) return null;
+        return t[k];
+    }
+
+    /** This section with these blocks (one token per position, or none). */
+    public Section withBlocks(List<String> b) {
+        return new Section(kind, number, route, at, most, walked, b);
     }
 
     public Pos start() {
@@ -69,6 +105,6 @@ public record Section(Kind kind, int number, int route, List<Pos> at, Pos most, 
     }
 
     Section withRoute(int r) {
-        return new Section(kind, number, r, at, most, walked);
+        return new Section(kind, number, r, at, most, walked, blocks);
     }
 }

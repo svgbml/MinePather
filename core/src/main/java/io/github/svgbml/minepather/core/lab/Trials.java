@@ -105,9 +105,15 @@ final class Trials {
 
     /** Prints the table and adds it, under a dated heading, to this month's file of the lab log (see {@link LabLogTotals}). */
     static void report(String what, List<Row> rows) {
+        report(what, rows, true);
+    }
+
+    /** The same; with {@code toLog} false it only prints (for tests, which must not write to docs/). */
+    static void report(String what, List<Row> rows, boolean toLog) {
         List<String> table = table(rows);
         System.out.println();
         table.forEach(System.out::println);
+        if (!toLog) return;
         Path log = logFile();
         List<String> entry = new ArrayList<>();
         entry.add("## " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) + ", " + what

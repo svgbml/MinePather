@@ -59,7 +59,7 @@ public final class ClipCheck {
         int[] goal;
         do goal = top(w, SIZE * 3 / 4 + r.nextInt(SIZE / 4), 4 + r.nextInt(SIZE - 4)); while (goal[1] < 3);
         PlayerSim p = new PlayerSim(w, start[0] + 0.5, start[1], start[2] + 0.5, -90);
-        Goal g = new Goal(goal[0], goal[1], goal[2]);
+        Goal.Block g = new Goal.Block(goal[0], goal[1], goal[2]);
         PlanSettings s = new PlanSettings();
         s.cpuTimeBudget = true;
         List<double[]> path;

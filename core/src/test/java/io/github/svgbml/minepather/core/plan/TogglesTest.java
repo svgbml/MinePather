@@ -39,7 +39,7 @@ class TogglesTest {
 
     @Test
     void neoOnlyWhenNeosAndAirTurnsAreOn() {
-        Goal g = new Goal(0, 64, 1);
+        Goal.Block g = new Goal.Block(0, 64, 1);
         assertTrue(plan(neo(), NEO_BOX, 0.5, 64, -2.5, g, settings()).complete(), "a neo with everything on");
         PlanSettings s = settings();
         s.allowNeos = false;
@@ -60,10 +60,10 @@ class TogglesTest {
 
     @Test
     void headhitterOnlyWhenAllowed() {
-        Goal g = new Goal(10, 1, 0);
+        Goal.Block g = new Goal.Block(10, 1, 0);
         World w = tunnel();
         Plan on = plan(w, w.bounds(), 0.5, 1, 0.5, g, settings());
-        assertTrue(on.complete(), "jumps the gap under the ceiling: " + on.status() + " " + java.util.Arrays.toString(w.bounds()) + " " + w.get(4, 0, 0));
+        assertTrue(on.complete(), "jumps the gap under the ceiling: " + on.text() + " " + java.util.Arrays.toString(w.bounds()) + " " + w.get(4, 0, 0));
         PlanSettings s = settings();
         s.allowHeadHitters = false;
         assertFalse(plan(w, w.bounds(), 0.5, 1, 0.5, g, s).complete(), "no jump that hits the head");
@@ -85,7 +85,7 @@ class TogglesTest {
     @Test
     void theNextRouteGoesRoundTheOldOne() {
         World w = new World().fill(-5, 0, -10, 25, 0, 10, "stone");
-        Goal g = new Goal(20, 1, 0);
+        Goal.Block g = new Goal.Block(20, 1, 0);
         Plan first = plan(w, w.bounds(), 0.5, 1, 0.5, g, settings());
         assertTrue(first.complete());
         Barriers b = new Barriers();
@@ -95,7 +95,75 @@ class TogglesTest {
         PlanSettings s = settings();
         s.barriers = b;
         Plan second = plan(walled, w.bounds(), 0.5, 1, 0.5, g, s);
-        assertTrue(second.complete(), second.status());
+        assertTrue(second.complete(), second.text());
         assertTrue(second.predicted().stream().anyMatch(q -> Math.abs(q[2] - 0.5) > 2), "went round");
+    }
+
+    /** A straight route along x at z, from x = 0 to 20, one point a block. */
+    private static List<double[]> line(double z) {
+        List<double[]> path = new ArrayList<>();
+        for (int x = 0; x <= 20; x++) path.add(new double[]{x + 0.5, 1, z});
+        return path;
+    }
+
+    @Test
+    void undoLiftsTheLastWalls() {
+        Barriers b = new Barriers();
+        int first = b.avoid(line(0.5), 0, List.of());
+        long firstKey = b.cellsKey();
+        int changes = b.changes();
+        int second = b.avoid(line(10.5), 0, List.of());
+        assertTrue(first > 0 && second > 0);
+        assertEquals(first + second, b.size());
+        assertTrue(b.changes() > changes);
+        changes = b.changes();
+        assertEquals(second, b.undo());
+        assertTrue(b.changes() > changes, "an undo is a change too");
+        assertEquals(first, b.size());
+        assertFalse(b.has(10, 1, 10) || b.has(10, 4, 11), "the second's walls are gone");
+        assertTrue(b.has(10, 1, 0) && b.has(10, 4, 1), "the first's stay");
+        assertEquals(firstKey, b.cellsKey());
+        assertEquals(first, b.undo());
+        assertEquals(0, b.size());
+        assertTrue(b.isEmpty());
+        assertEquals(0, b.undo(), "nothing left to undo");
+        // walls can be made again where they were lifted
+        assertEquals(first, b.avoid(line(0.5), 0, List.of()));
+    }
+
+    @Test
+    void undoKeepsLearnedWalls() {
+        Barriers b = new Barriers();
+        b.avoid(line(0.5), 0, List.of());
+        List<double[]> plan = List.of(new double[]{4.5, 1, 20.5}, new double[]{5.2, 1, 20.5}, new double[]{6.0, 1, 20.5});
+        b.miss(plan, 0, 4.6, 1, 20.5);
+        assertArrayEquals(new int[]{5, 1, 20}, b.miss(plan, 0, 4.6, 1, 20.5));
+        b.avoid(line(10.5), 0, List.of());
+        assertTrue(b.undo() > 0);
+        assertTrue(b.undo() > 0);
+        assertEquals(0, b.undo());
+        assertEquals(1, b.size());
+        assertTrue(b.has(5, 1, 20) && b.has(5, 4, 20), "the learned wall stays");
+        List<Long> cells = new ArrayList<>();
+        b.forEach(cells::add);
+        assertEquals(Barriers.HIGH, cells.size());
+        assertTrue(cells.contains(World.key(5, 2, 20)));
+    }
+
+    @Test
+    void undoGivesTheOldKeyBack() {
+        Barriers a = new Barriers(), b = new Barriers();
+        a.avoid(line(0.5), 0, List.of());
+        b.avoid(line(0.5), 0, List.of());
+        b.avoid(line(10.5), 0, List.of());
+        assertNotEquals(a.cellsKey(), b.cellsKey());
+        b.undo();
+        assertEquals(a.cellsKey(), b.cellsKey());
+        // and a world the walls go into is the same content as with only the first
+        World wa = new World().fill(-5, 0, -5, 25, 0, 15, "stone"), wb = new World().fill(-5, 0, -5, 25, 0, 15, "stone");
+        wa.contentKey = wb.contentKey = 12345;
+        a.apply(wa);
+        b.apply(wb);
+        assertEquals(wa.contentKey, wb.contentKey);
     }
 }

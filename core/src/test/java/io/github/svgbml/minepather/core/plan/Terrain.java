@@ -15,7 +15,7 @@ import java.util.WeakHashMap;
  * bridges, lakes, caves, trees, a small village and lava pools. Ground level is {@link HardRoutes#G}; stone goes
  * down to G-20. Same size and seed give the same world. {@link #main} prints a top-down map.
  */
-final class Terrain {
+public final class Terrain {
     private static final int G = HardRoutes.G;
     private static final int FLOOR = G - 20;
 
@@ -98,7 +98,7 @@ final class Terrain {
 
     // ---------------------------------------------------------------- generate
 
-    static World generate(int size, long seed) {
+    public static World generate(int size, long seed) {
         return generate(size, seed, null);
     }
 

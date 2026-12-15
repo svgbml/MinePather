@@ -166,6 +166,8 @@ public final class Blocks {
 
     static final List<Box> SCAFFOLD_STABLE = List.of(px(0, 14, 0, 16, 16, 16), px(0, 0, 0, 2, 16, 2),
             px(14, 0, 0, 16, 16, 2), px(0, 0, 14, 2, 16, 16), px(14, 0, 14, 16, 16, 16));
+    /** Powder snow catching a fall (PowderSnowBlock.FALLING_COLLISION_SHAPE: 0.9F high, as a double). */
+    static final List<Box> POWDER_FALLING = List.of(new Box(0, 0, 0, 1, 0.9F, 1));
 
     // --- neighbour connections ---
     interface Connects {
@@ -187,6 +189,17 @@ public final class Blocks {
 
     private static boolean gateLinesUp(BlockState nb, String d) {
         return axis(nb.prop("facing", "north")).equals(axis(CW.get(d)));
+    }
+
+    /**
+     * Whether the fence, pane or wall st at (x, y, z) reaches toward its neighbour in direction d ("north", "east",
+     * "south", "west"), as the game connects it; false for other blocks.
+     */
+    public static boolean connects(World w, int x, int y, int z, BlockState st, String d) {
+        if (isFence(st.name)) return fenceConnects(w, x, y, z, st, d);
+        if (isPane(st.name)) return paneConnects(w, x, y, z, st, d);
+        if (isWall(st.name)) return wallConnects(w, x, y, z, st, d);
+        return false;
     }
 
     static boolean fenceConnects(World w, int x, int y, int z, BlockState st, String d) {
@@ -397,7 +410,13 @@ public final class Blocks {
                 default -> List.of(px(0, 11, 0, 16, 15, 16));
             };
         }
-        if (n.equals("powder_snow")) return ctx != null && ctx.fallDistance() > 2.5F ? List.of(px(0, 0, 0, 16, 14.4, 16)) : EMPTY;
+        if (n.equals("powder_snow")) {
+            // PowderSnowBlock.getCollisionShape: a falling body is caught; leather boots stand on it from above
+            // (isAbove a full block, not descending)
+            if (ctx == null) return EMPTY;
+            if (ctx.fallDistance() > 2.5F) return POWDER_FALLING;
+            return ctx.leatherBoots() && ctx.bottom() > y + 1 - 1.0E-5F && !ctx.descending() ? FULL : EMPTY;
+        }
         return FULL;
     }
 }

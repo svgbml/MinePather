@@ -322,5 +322,6 @@ def collision(world, pos, st, ctx):
         return {"none": [P(0, 11, 0, 16, 15, 16)], "unstable": [P(0, 11, 0, 16, 15, 16)],
                 "partial": [P(0, 11, 0, 16, 13, 16)], "full": []}[tilt]
     if n == "powder_snow":
-        return [P(0, 0, 0, 16, 14.4, 16)] if ctx is not None and ctx.fall_distance > 2.5 else []
+        # PowderSnowBlock.FALLING_COLLISION_SHAPE: 0.9F high (0.8999999761581421), not 14.4 / 16
+        return [(0.0, 0.0, 0.0, 1.0, f32(0.9), 1.0)] if ctx is not None and ctx.fall_distance > 2.5 else []
     return [FULL]

@@ -60,7 +60,7 @@ public final class MapBatch {
         ThreadLocal<World> worlds = ThreadLocal.withInitial(map::toWorld);
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         List<Future<String>> out = new ArrayList<>();
-        for (int[] g : goals) out.add(pool.submit(() -> one(worlds.get(), mb, start, new Goal(g[0], g[1], g[2]))));
+        for (int[] g : goals) out.add(pool.submit(() -> one(worlds.get(), mb, start, new Goal.Block(g[0], g[1], g[2]))));
         int found = 0, rescued = 0, bad = 0;
         double searchSum = 0;
         for (Future<String> f : out) {
@@ -77,7 +77,7 @@ public final class MapBatch {
                 found, goals.size(), rescued, bad, searchSum / goals.size());
     }
 
-    static String one(World w, int[] mb, double[] st, Goal g) {
+    static String one(World w, int[] mb, double[] st, Goal.Block g) {
         PlanSettings s = new PlanSettings();
         s.cpuTimeBudget = true;
         long t0 = cpu();
@@ -107,7 +107,7 @@ public final class MapBatch {
         return String.format(java.util.Locale.ROOT, "%s;%.0f;%s;%.1f;%.1f;%.1f;%s;%s", g, dist, made ? "found" : "missed", secs, run, ratio, big, bad.trim());
     }
 
-    static boolean reached(List<double[]> path, Goal g) {
+    static boolean reached(List<double[]> path, Goal.Block g) {
         double[] e = path.get(path.size() - 1);
         return Math.floor(e[0]) == g.x() && Math.floor(e[2]) == g.z() && Math.abs(e[1] - g.y()) < 1;
     }

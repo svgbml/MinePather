@@ -25,7 +25,7 @@ final class FirstPlanBench {
             rough = scan = guide = 0;
             k = 0;
             for (RandomRoutes.Pair p : pairs) {
-                Goal g = new Goal(p.to()[0], p.to()[1], p.to()[2]);
+                Goal.Block g = new Goal.Block(p.to()[0], p.to()[1], p.to()[2]);
                 PlayerSim start = new PlayerSim(w, p.from()[0] + 0.5, p.from()[1], p.from()[2] + 0.5, 0);
                 long t0 = System.nanoTime();
                 GuideCache c = new GuideCache();
@@ -34,7 +34,7 @@ final class FirstPlanBench {
                 long t1 = System.nanoTime();
                 StandCells cells = new StandCells(w, box, true);
                 long t2 = System.nanoTime();
-                new GuideMap(cells, g, 3, Set.of(), 0, 0, cm, 0);
+                new GuideMap(cells, GuideParams.of(g, 3, Set.of()).withCoarse(cm));
                 long t3 = System.nanoTime();
                 rough += t1 - t0;
                 scan += t2 - t1;

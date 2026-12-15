@@ -1,5 +1,6 @@
 package io.github.svgbml.minepather.core.plan;
 
+import io.github.svgbml.minepather.core.physics.Body;
 import io.github.svgbml.minepather.core.physics.Box;
 import io.github.svgbml.minepather.core.physics.Mth;
 import io.github.svgbml.minepather.core.physics.PlayerSim;
@@ -97,8 +98,15 @@ public final class CoarseMap {
     /** Whether the player had no way to the goal (or the goal's side) in this area, so every side counts as a way out. */
     private boolean viaEdges, approach;
     final Goal goal;
+    /**
+     * The block that stands in for the goal (Goal.nearest of the player, or of the area's middle without one): the
+     * straight line from the ways out ends there. The goal itself for a block.
+     */
+    final Goal.Block aim;
     /** The node the backward search started from (the goal's floor), or -1 when the goal is outside. */
     private final int goalNode;
+    /** For a goal other than a block: every node it holds, where the backward search starts (null for a block). */
+    private java.util.BitSet goalNodes;
 
     /**
      * @param bounds {minX, minY, minZ, maxX, maxY, maxZ}: the area to map (inclusive)
@@ -131,6 +139,8 @@ public final class CoarseMap {
         this.height = yHi - yLo + 1;
         this.maxDrop = maxDrop;
         this.goal = goal;
+        this.aim = from != null ? goal.nearest(w, from.bx(), from.by(), from.bz())
+                : goal.nearest(w, x0 + sx / 2, (yLo + yHi) / 2, z0 + sz / 2);
         this.pf = from == null ? JumpProfile.PLAIN : JumpProfile.of(from);
         words = (height + 63) >> 6;
         solid = new long[sx * sz * words];
@@ -199,7 +209,7 @@ public final class CoarseMap {
                     int y = yLo + i;
                     double top = y + t.top;
                     boolean room = true;
-                    for (int k = Mth.floor(top + 1e-6); k <= Mth.floor(top + 1.79); k++)
+                    for (int k = Mth.floor(top + 1e-6); k <= Mth.floor(top + Body.CROUCH_EYE); k++)
                         if (k != y && k <= yHi && isSolid(c, words, k)) {
                             room = false;
                             break;
@@ -227,7 +237,7 @@ public final class CoarseMap {
         Arrays.fill(next, -1);
         col = new int[n];
         for (int c = 0; c < sx * sz; c++) for (int i = first[c]; i < first[c + 1]; i++) col[i] = c;
-        int gi = search(goal, false);
+        int gi = search(w, goal, false);
         // only when the player stands on a node of this map: on none (high in the air, a crawl space) nothing says
         // they are cut off
         if (from != null && under(from) >= 0 && dist(from) == Double.POSITIVE_INFINITY) {
@@ -235,7 +245,7 @@ public final class CoarseMap {
             // this area first, on any side, so every edge counts too
             Arrays.fill(dist, Float.POSITIVE_INFINITY);
             Arrays.fill(next, -1);
-            search(goal, true);
+            search(w, goal, true);
             viaEdges = true;
         }
         goalNode = gi;
@@ -259,7 +269,8 @@ public final class CoarseMap {
 
     private static Info info(World w, BlockState st) {
         Info r = new Info();
-        r.climb = w.climbable(st);
+        // a bubble column that lifts is climbed like a ladder (GuideMap's LIFT cells)
+        r.climb = w.climbable(st) || st.is(BlockState.BUBBLE) && !st.is(BlockState.BUBBLE_DOWN);
         r.water = "water".equals(w.fluid(st));
         List<Box> boxes = Blocks.collision(w, 0, 0, 0, st, null);
         if (boxes.isEmpty()) return r;
@@ -330,13 +341,13 @@ public final class CoarseMap {
         return ix * sz + iz;
     }
 
-    /** The node at or just under feet height y in column x, z (a floor up to 0.6 above, as on a slab's edge), or -1. */
+    /** The node at or just under feet height y in column x, z (a floor up to a step above, as on a slab's edge), or -1. */
     int node(int x, double y, int z) {
         int c = column(x, z);
         if (c < 0) return -1;
         int best = -1;
         for (int i = first[c]; i < first[c + 1]; i++)
-            if (feet[i] <= y + 0.6 && feet[i] >= y - 2.5) best = i;
+            if (feet[i] <= y + Body.STEP && feet[i] >= y - 2.5) best = i;
         return best;
     }
 
@@ -425,7 +436,7 @@ public final class CoarseMap {
     public boolean reachesGoal(PlayerSim p) {
         int i = under(p);
         for (int guard = 0; i >= 0 && guard < 100_000; guard++) {
-            if (i == goalNode) return true;
+            if (i == goalNode || goalNodes != null && goalNodes.get(i)) return true;
             i = next[i];
         }
         return false;
@@ -433,7 +444,8 @@ public final class CoarseMap {
 
     // ---- the backward search
 
-    private int search(Goal g, boolean allSides) {
+    private int search(World w, Goal g0, boolean allSides) {
+        Goal.Block g = aim;
         GuideMap.LongHeap open = new GuideMap.LongHeap();
         int gi = -1;
         long[] reachKey = new long[REACH_SLOTS];
@@ -442,10 +454,23 @@ public final class CoarseMap {
         // per (window, line direction): the stamp tells which node the cached runs belong to
         int[] stamp = new int[height * 4 * 2 * 9], run1 = new int[stamp.length], run2 = new int[stamp.length];
         double rise = pf.peak + 0.0077;
-        if (column(g.x(), g.z()) >= 0) gi = node(g.x(), g.y(), g.z());
-        if (gi >= 0) {
-            dist[gi] = 0;
-            open.add(GuideMap.entry(gi, 0));
+        boolean block = g0 instanceof Goal.Block;
+        if (block) {
+            if (column(g.x(), g.z()) >= 0) gi = node(g.x(), g.y(), g.z());
+            if (gi >= 0) {
+                dist[gi] = 0;
+                open.add(GuideMap.entry(gi, 0));
+            }
+        } else {
+            // every node the goal holds, by the block the feet are in
+            goalNodes = new java.util.BitSet(feet.length);
+            for (int i = 0; i < feet.length; i++) {
+                if (!g0.contains(w, nx(i), Mth.floor(feet[i] + 1e-3), nz(i))) continue;
+                goalNodes.set(i);
+                dist[i] = 0;
+                open.add(GuideMap.entry(i, 0));
+                if (gi < 0) gi = i;
+            }
         }
         if (gi < 0 || allSides) {
             // the goal is off this map: every floor on its edge toward the goal is a way out, rated by the straight
@@ -463,7 +488,7 @@ public final class CoarseMap {
                     if (!facing && !allSides && (beyondX || beyondZ)) continue;
                     int c = ix * sz + iz;
                     for (int i = first[c]; i < first[c + 1]; i++) {
-                        if (i == gi) continue;
+                        if (i == gi || !block && goalNodes.get(i)) continue;
                         double dx = g.x() - (ix + x0), dy = g.y() - feet[i], dz = g.z() - (iz + z0);
                         // nothing is known past the edge: like the guide's own fallback, the straight line and a bit
                         // water at the edge is a poor bet: a river cut lengthwise by the edge looks like a way out
@@ -477,7 +502,7 @@ public final class CoarseMap {
             // place to it is where the planner tries what this map doesn't know (a neo, a odd jump). Rated by the
             // edges alone, a map centred on the player sends them to its far side, and from there, centred anew,
             // back again
-            if (column(g.x(), g.z()) >= 0) {
+            if (block && column(g.x(), g.z()) >= 0) {
                 approach = true;
                 for (int ix = Math.max(0, g.x() - x0 - NEAR); ix <= Math.min(sx - 1, g.x() - x0 + NEAR); ix++)
                     for (int iz = Math.max(0, g.z() - z0 - NEAR); iz <= Math.min(sz - 1, g.z() - z0 + NEAR); iz++) {
@@ -501,7 +526,7 @@ public final class CoarseMap {
             int bc = col[b], bix = bc / sz, biz = bc % sz;
             float bh = feet[b];
             byte bk = kind[b];
-            double drop = bk == WATER ? 384 : Math.min(maxDrop, 64);
+            double drop = bk == WATER ? Falls.SCAN_DOWN : Math.min(maxDrop, Falls.SCAN_UP);
             // the same column: up and down a ladder or through water
             for (int a = first[bc]; a < first[bc + 1]; a++) {
                 if (a == b) continue;
@@ -523,7 +548,7 @@ public final class CoarseMap {
                 int a0 = first[ac], a1 = first[ac + 1];
                 if (a0 == a1) continue;
                 double hd = HD[d];
-                double fastest = hd / Math.max(pf.maxSpeed, GuideMap.SWIM_SPEED);
+                double fastest = hd / Math.max(pf.maxSpeed, pf.swimSpeed);
                 boolean step = adx <= 1 && adz <= 1;
                 for (int a = a0; a < a1; a++) {
                     // already as near as this edge could make it (it costs at least the distance at top speed): skip
@@ -535,8 +560,8 @@ public final class CoarseMap {
                     if (up > rise + (ak == CLIMB ? 1.04 : 0)) continue;
                     if (-up > drop) continue;
                     float hi = Math.max(ah, bh);
-                    int lo = Mth.floor(hi + 0.6) - yLo, top = Mth.floor(hi + 1.79) - yLo;
-                    boolean lowOk = hi + 0.6 - Mth.floor(hi + 0.6) >= 0.5;
+                    int lo = Mth.floor(hi + Body.STEP) - yLo, top = Mth.floor(hi + Body.CROUCH_EYE) - yLo;
+                    boolean lowOk = hi + Body.STEP - Mth.floor(hi + Body.STEP) >= 0.5;
                     lowCell = lowOk ? Math.max(lo, 0) : -1;
                     if (!step) {
                         if (ak == CLIMB && up > rise) continue;
@@ -584,7 +609,7 @@ public final class CoarseMap {
                             continue;
                     }
                     if (panelBetween(bc, ac, Integer.signum(dx), Integer.signum(dz), lo, top)) continue;
-                    double speed = ak == WATER || bk == WATER ? GuideMap.SWIM_SPEED : pf.maxSpeed;
+                    double speed = ak == WATER || bk == WATER ? pf.swimSpeed : pf.maxSpeed;
                     double c = hd / speed + Math.max(up, 0) * 2;
                     relax(open, a, bd + c, b);
                 }
@@ -708,26 +733,7 @@ public final class CoarseMap {
      * corner the jump goes round, not where it lands).
      */
     private boolean segmentClear(int bix, int biz, int aix, int aiz, int lo, int hi, boolean toEnd) {
-        int nx = Math.abs(aix - bix), nz = Math.abs(aiz - biz), stepX = Integer.signum(aix - bix), stepZ = Integer.signum(aiz - biz);
-        int x = bix, z = biz;
-        for (int ix = 0, iz = 0; ix < nx || iz < nz; ) {
-            long cx = (1 + 2L * ix) * nz, cz = (1 + 2L * iz) * nx; // which boundary comes first, scaled to integers
-            if (cx == cz) {
-                if (!passAt((x + stepX) * sz + z, lo, hi) && !passAt(x * sz + z + stepZ, lo, hi)) return false;
-                x += stepX;
-                z += stepZ;
-                ix++;
-                iz++;
-            } else if (cx < cz) {
-                x += stepX;
-                ix++;
-            } else {
-                z += stepZ;
-                iz++;
-            }
-            if ((toEnd || x != aix || z != aiz) && !passAt(x * sz + z, lo, hi)) return false;
-        }
-        return true;
+        return Geometry.segmentClear(bix, biz, aix, aiz, false, toEnd, (x, z) -> passAt(x * sz + z, lo, hi));
     }
 
     /** The diagonal step from column (ix, iz) by (sx1, sz1) passes a corner: one of the two columns beside it must be open. */

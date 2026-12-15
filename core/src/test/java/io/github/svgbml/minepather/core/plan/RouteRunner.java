@@ -15,8 +15,9 @@ final class RouteRunner {
     /** Plan along the rough route (PlanArea.box with a CoarseMap), as the driver does; off for the old box. */
     static boolean COARSE = !Boolean.getBoolean("noCoarse");
 
+    /** {@code searchMillis}: the part of millis the searches took, their guide maps left out (PlanTimes.searchMs). */
     record Result(boolean reached, int ticks, int plans, long millis, long nodes, String last, double[] end,
-                  java.util.List<double[]> path) {
+                  java.util.List<double[]> path, long searchMillis) {
         @Override
         public String toString() {
             return String.format(java.util.Locale.ROOT, "%-8s %5d ticks %3d plans %7d nodes %6d ms  last: %s  end %.1f %.1f %.1f",
@@ -25,7 +26,8 @@ final class RouteRunner {
     }
 
     /** The box the driver plans in: around player and goal with margin m, at most RADIUS from the player, inside the map. */
-    static int[] area(int[] mb, PlayerSim p, Goal g, int m) {
+    static int[] area(int[] mb, PlayerSim p, Goal goal, int m) {
+        Goal.Block g = goal.nearest(p.world, p.bx(), p.by(), p.bz());
         int px = (int) Math.floor(p.x), py = (int) Math.floor(p.y), pz = (int) Math.floor(p.z);
         return new int[]{
                 Math.max(Math.max(Math.min(px, g.x()) - m, PlanSettings.boxLo(px, g.x(), m)), mb[0]),
@@ -66,7 +68,7 @@ final class RouteRunner {
         s.guides = new GuideCache();
         PlayerSim replay = start.copy();
         int t = 0, plans = 0;
-        long nodes = 0, millis = 0, budget = 0;
+        long nodes = 0, millis = 0, budget = 0, searchMillis = 0;
         String last = "";
         java.util.List<double[]> path = new java.util.ArrayList<>();
         for (int round = 0; round <= MAX_REPLANS; round++) {
@@ -87,8 +89,8 @@ final class RouteRunner {
             budget = 0;
             int[] box;
             if (COARSE) {
-                ps.coarse = s.guides.coarse(pw, mb, replay, goal, ps.maxSafeDrop(20), PlanArea.needsCoarse(mb, replay, goal, dead.margin()));
-                box = s.guides.area(PlanArea.box(mb, replay, goal, dead.margin(), ps.coarse), goal);
+                ps.coarse = s.guides.coarse(pw, mb, replay, goal, ps.maxSafeDrop(20), PlanArea.needsCoarse(mb, replay, goal.nearest(pw, replay.bx(), replay.by(), replay.bz()), dead.margin()));
+                box = s.guides.area(PlanArea.box(mb, replay, goal.nearest(pw, replay.bx(), replay.by(), replay.bz()), dead.margin(), ps.coarse), goal);
                 if (log != null && ps.coarse != null) {
                     var rt = ps.coarse.route(replay, PlanArea.ROUTE_SPAN);
                     log.printf(java.util.Locale.ROOT, "  at %.1f %.1f %.1f coarse %.0f, route %d, end %s, box %s%n", replay.x, replay.y, replay.z,
@@ -103,15 +105,16 @@ final class RouteRunner {
             plans++;
             nodes += plan.nodesExpanded();
             millis += plan.millis();
-            last = plan.status();
+            searchMillis += plan.times().searchMs();
+            last = plan.text();
             int before = dead.banned().size();
             if (dead.retry(plan)) {
-                if (log != null) log.printf("  %s, %d nodes, %d ms: %s%n", plan.status(), plan.nodesExpanded(), plan.millis(),
+                if (log != null) log.printf("  %s, %d nodes, %d ms: %s%n", plan.text(), plan.nodesExpanded(), plan.millis(),
                         dead.banned().size() > before ? "banned " + plan.stuckOn()
-                                : plan.status().startsWith("no route") ? "looking " + dead.margin() + " around" : "again");
+                                : plan.status().noRoute() ? "looking " + dead.margin() + " around" : "again");
                 continue;
             }
-            if (log != null) log.printf("  %s: %d ticks, %d nodes, %d ms%n", plan.status(), plan.ticks(), plan.nodesExpanded(), plan.millis());
+            if (log != null) log.printf("  %s: %d ticks, %d nodes, %d ms%n", plan.text(), plan.ticks(), plan.nodesExpanded(), plan.millis());
             int k = 0;
             boolean off = false;
             for (Inputs in : plan.inputs()) {
@@ -139,7 +142,7 @@ final class RouteRunner {
             if (!replay.onGround && !replay.inWater) break; // the game would be falling or flying here
         }
         if (log != null && !walls.isEmpty()) log.printf("  %d walls learned%n", walls.size());
-        return new Result(goal.reached(replay), t, plans, millis, nodes, last, new double[]{replay.x, replay.y, replay.z}, path);
+        return new Result(goal.reached(replay), t, plans, millis, nodes, last, new double[]{replay.x, replay.y, replay.z}, path, searchMillis);
     }
 
     /** One tick; one that ends where keepOut says puts the player back where it started, standing still. */

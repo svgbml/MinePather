@@ -11,6 +11,11 @@ base {
 
 repositories {
 	mavenCentral()
+	// Mod Menu (optional; versions/<version>/gradle.properties names the one for each Minecraft version)
+	maven {
+		url = 'https://maven.terraformersmc.com/releases/'
+		content { includeGroup 'com.terraformersmc' }
+	}
 }
 
 dependencies {
@@ -18,6 +23,14 @@ dependencies {
 	mappings loom.officialMojangMappings()
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	// ModMenuEntry compiles against Mod Menu; the jar doesn't need it (fabric.mod.json only suggests it).
+	// Not transitive: Mod Menu's own Fabric API modules would otherwise land on the compile path.
+	modCompileOnly(project.modmenu) { transitive = false }
+	// -PwithModMenu puts Mod Menu in runClient too, to test its button
+	if (project.hasProperty('withModMenu')) {
+		modLocalRuntime(project.modmenu) { transitive = false }
+	}
 
 	// physics + planner, plain Java; bundled inside the mod jar
 	implementation project(':core')

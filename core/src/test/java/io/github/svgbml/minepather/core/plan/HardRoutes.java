@@ -263,37 +263,49 @@ final class HardRoutes {
         w.fill(x, y + 1, z, x, y + 5, z, "oak_log");
     }
 
+    /**
+     * A lake 30 blocks across and 3 deep from shore to shore, the whole map wide (no way round): the plan swims.
+     * Water nodes have the longest move lists (run, swim up and the held jump at every yaw).
+     */
+    static World lake() {
+        World w = flat(-20, -10, 20, 50);
+        w.fill(-20, G - 3, 5, 20, G - 3, 34, "stone").fill(-20, G - 2, 5, 20, G, 34, "water");
+        return w;
+    }
+
     // ---------------------------------------------------------------- the list
 
     static List<Scenario> all() {
         List<Scenario> out = new ArrayList<>();
         Consumer<PlanSettings> fallOk = s -> s.ignoreFallDamage = false;
         out.add(new Scenario("tunnel-lies", "three tunnels whose pits the guide thinks a jump clears; detours outside",
-                HardRoutes::tunnelLies, new double[]{0.5, F, 0.5}, new Goal(0, F, 75), null));
+                HardRoutes::tunnelLies, new double[]{0.5, F, 0.5}, new Goal.Block(0, F, 75), null));
         out.add(new Scenario("ravine-bridge", "ground, trees, a ravine; the way over is a parkour bridge 45 blocks along",
-                HardRoutes::ravineBridge, new double[]{0.5, F, -5.5}, new Goal(0, F, 20), null));
+                HardRoutes::ravineBridge, new double[]{0.5, F, -5.5}, new Goal.Block(0, F, 20), null));
         out.add(new Scenario("neo-chain", "neo, reverse neo, double neo, single-block landings",
-                HardRoutes::neoChain, new double[]{0.5, F, -4.5}, new Goal(0, F, 7), s -> s.ignoreFallDamage = true));
+                HardRoutes::neoChain, new double[]{0.5, F, -4.5}, new Goal.Block(0, F, 7), s -> s.ignoreFallDamage = true));
         out.add(new Scenario("triple-neo", "triple neo, 5 blocks of run-up",
-                HardRoutes::tripleNeo, new double[]{0.5, F, -4.5}, new Goal(0, F, 3), s -> s.ignoreFallDamage = true));
+                HardRoutes::tripleNeo, new double[]{0.5, F, -4.5}, new Goal.Block(0, F, 3), s -> s.ignoreFallDamage = true));
         out.add(new Scenario("pillar-line", "12 single pillars: 3b, 4b chained, diagonals, ups and downs",
-                HardRoutes::pillarLine, new double[]{0.5, F, -1.5}, new Goal(-2, F + 1, 43), s -> s.ignoreFallDamage = true));
+                HardRoutes::pillarLine, new double[]{0.5, F, -1.5}, new Goal.Block(-2, F + 1, 43), s -> s.ignoreFallDamage = true));
         out.add(new Scenario("spiral-tower", "spiral of single blocks round a tower, 25 up, goal on top",
-                HardRoutes::spiralTower, new double[]{5.5, F, 5.5}, new Goal(0, F + 26, 0), null));
+                HardRoutes::spiralTower, new double[]{5.5, F, 5.5}, new Goal.Block(0, F + 26, 0), null));
         out.add(new Scenario("house-to-roof", "doorway, stairs, window, balcony, a jump onto a shed roof",
-                HardRoutes::houseToRoof, new double[]{4.5, F, -5.5}, new Goal(3, F + 5, 16), null));
+                HardRoutes::houseToRoof, new double[]{4.5, F, -5.5}, new Goal.Block(3, F + 5, 16), null));
         out.add(new Scenario("wall-60", "goal 10 blocks away behind a wall; the way round is 130 blocks",
-                () -> longWall(60), new double[]{0.5, F, 0.5}, new Goal(0, F, 10), null));
+                () -> longWall(60), new double[]{0.5, F, 0.5}, new Goal.Block(0, F, 10), null));
         out.add(new Scenario("wall-120", "goal 10 blocks away behind a wall; the way round is 250 blocks",
-                () -> longWall(120), new double[]{0.5, F, 0.5}, new Goal(0, F, 10), null));
+                () -> longWall(120), new double[]{0.5, F, 0.5}, new Goal.Block(0, F, 10), null));
         out.add(new Scenario("basement-70", "goal 6 above; out through a 70-block tunnel and back",
-                () -> basement(70), new double[]{0.5, G - 6, 0.5}, new Goal(0, F, 0), null));
+                () -> basement(70), new double[]{0.5, G - 6, 0.5}, new Goal.Block(0, F, 0), null));
         out.add(new Scenario("basement-140", "goal 6 above; out through a 140-block tunnel and back",
-                () -> basement(140), new double[]{0.5, G - 6, 0.5}, new Goal(0, F, 0), null));
+                () -> basement(140), new double[]{0.5, G - 6, 0.5}, new Goal.Block(0, F, 0), null));
         out.add(new Scenario("far-wall", "goal 300 blocks away; a wall across the way ends 150 blocks to the side",
-                HardRoutes::farWall, new double[]{0.5, F, 0.5}, new Goal(0, F, 300), null));
+                HardRoutes::farWall, new double[]{0.5, F, 0.5}, new Goal.Block(0, F, 300), null));
         out.add(new Scenario("switchbacks", "goal 16 blocks away; 330 blocks of corridors with streams",
-                HardRoutes::switchbacks, new double[]{0.5, F, 0.5}, new Goal(0, F, 18), null));
+                HardRoutes::switchbacks, new double[]{0.5, F, 0.5}, new Goal.Block(0, F, 18), null));
+        out.add(new Scenario("lake", "a lake 30 blocks across and 3 deep from shore to shore; the way is a swim",
+                HardRoutes::lake, new double[]{0.5, F, 0.5}, new Goal.Block(0, F, 40), null));
         out.add(new Scenario("forest-200", "200 blocks across hills, cliffs, ponds and trees",
                 () -> forest(240, 7), null, null, null));
         return fix(out);
@@ -310,7 +322,7 @@ final class HardRoutes {
             World w = s.world().get();
             int sx = 15, sz = 15, gx = 220, gz = 210;
             double[] st = {sx + 0.5, forestTop(w, sx, sz) + 1, sz + 0.5};
-            Goal g = new Goal(gx, forestTop(w, gx, gz) + 1, gz);
+            Goal.Block g = new Goal.Block(gx, forestTop(w, gx, gz) + 1, gz);
             out.add(new Scenario(s.name(), s.what(), s.world(), st, g, s.opts()));
         }
         return out;
@@ -382,7 +394,7 @@ final class HardRoutes {
         long end = System.currentTimeMillis() + 5000;
         while (System.currentTimeMillis() < end) {
             World w = warm.world().get();
-            new Planner(w, w.bounds(), new Goal(20, F, 0), warm.settings(), 20).plan(warm.player(w));
+            new Planner(w, w.bounds(), new Goal.Block(20, F, 0), warm.settings(), 20).plan(warm.player(w));
         }
         int made = 0, n = 0;
         long totalMs = 0;

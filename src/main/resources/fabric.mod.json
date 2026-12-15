@@ -11,7 +11,8 @@
 	"icon": "assets/minepather/icon.png",
 	"environment": "client",
 	"entrypoints": {
-		"client": ["io.github.svgbml.minepather.MinePatherClient"]
+		"client": ["io.github.svgbml.minepather.MinePatherClient"],
+		"modmenu": ["io.github.svgbml.minepather.ModMenuEntry"]
 	},
 	"mixins": ["minepather.mixins.json"],
 	"depends": {
@@ -19,5 +20,8 @@
 		"minecraft": "${mc_range}",
 		"java": ">=${java_release}",
 		"${fabric_api_id}": "*"
+	},
+	"suggests": {
+		"modmenu": "*"
 	}
 }

@@ -1,14 +1,18 @@
 package io.github.svgbml.minepather.core.plan;
 
+import io.github.svgbml.minepather.core.physics.Body;
 import io.github.svgbml.minepather.core.physics.Box;
 import io.github.svgbml.minepather.core.physics.Mth;
 import io.github.svgbml.minepather.core.world.BlockState;
 import io.github.svgbml.minepather.core.world.World;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongConsumer;
 
 /**
  * Walls nobody can see, learned from moves that didn't work: a server that won't let you leave an area (it puts you
@@ -16,6 +20,9 @@ import java.util.Map;
  * off a stretch the plan runs through. When the player ends up off course twice where the plan went into the same
  * block column (once, next to a wall already learned: such walls are long), that column is taken as a wall from the
  * feet up, too high to jump over, for the rest of the goto, and the guide finds another way.
+ *
+ * <p>Learned on the game thread, while a plan made ahead may read {@link #touches} on the planner's threads: the maps
+ * are concurrent ones.
  */
 public final class Barriers {
     /** Solid, with nothing to say what it is: the planner only needs it in the way. */
@@ -29,15 +36,19 @@ public final class Barriers {
     /** Half the body's width. */
     static final double BODY = 0.3;
 
-    private final Map<Long, Integer> misses = new HashMap<>();
+    private final Map<Long, Integer> misses = new ConcurrentHashMap<>();
     /** Wall cells, by World.key, with their box. */
-    private final Map<Long, BlockState> cells = new HashMap<>();
+    private final Map<Long, BlockState> cells = new ConcurrentHashMap<>();
     /**
      * Wall columns with the feet height of each wall in them, for the "next to a wall" rule: a column can hold one per
      * floor, as the same edge on the floor above is another wall.
      */
-    private final Map<Long, List<Integer>> columns = new HashMap<>();
+    private final Map<Long, List<Integer>> columns = new ConcurrentHashMap<>();
     private int walls;
+    /** The walls each #alternative made ({@link #avoid}), as the World.key of each wall's feet cell, the last on top. */
+    private final Deque<long[]> avoided = new ArrayDeque<>();
+    /** Raised by every wall made or lifted: a drawing of the walls is made again when it moves. */
+    private volatile int changes;
 
     public boolean isEmpty() {
         return cells.isEmpty();
@@ -57,7 +68,7 @@ public final class Barriers {
         double r = BODY + 0.02;
         for (int x = Mth.floor(px - r); x <= Mth.floor(px + r); x++)
             for (int z = Mth.floor(pz - r); z <= Mth.floor(pz + r); z++)
-                for (int y = Mth.floor(py); y <= Mth.floor(py + 1.79); y++)
+                for (int y = Mth.floor(py); y <= Mth.floor(py + Body.CROUCH_EYE); y++)
                     if (cells.containsKey(World.key(x, y, z))) return true;
         return false;
     }
@@ -121,7 +132,7 @@ public final class Barriers {
         boolean in = false;
         for (int x = Mth.floor(px - BODY); x <= Mth.floor(px + BODY); x++)
             for (int z = Mth.floor(pz - BODY); z <= Mth.floor(pz + BODY); z++)
-                for (int y = Mth.floor(py); y <= Mth.floor(py + 1.79); y++)
+                for (int y = Mth.floor(py); y <= Mth.floor(py + Body.CROUCH_EYE); y++)
                     if (cells.containsKey(World.key(x, y, z))) {
                         in = true;
                         sx += px - (x + 0.5);
@@ -144,6 +155,7 @@ public final class Barriers {
      */
     public int avoid(List<double[]> path, int from, List<double[]> keep) {
         int before = walls;
+        List<Long> made = new ArrayList<>();
         for (int i = Math.max(from, 0); i < path.size(); i++) {
             double[] q = path.get(i);
             int y = Mth.floor(q[1] + 0.01), px = Mth.floor(q[0]), pz = Mth.floor(q[2]);
@@ -156,15 +168,57 @@ public final class Barriers {
                             spared = true;
                             break;
                         }
-                    if (!spared) add(x, y, z);
+                    if (!spared) {
+                        add(x, y, z);
+                        made.add(World.key(x, y, z));
+                    }
                 }
         }
+        if (!made.isEmpty()) avoided.push(made.stream().mapToLong(Long::longValue).toArray());
         return walls - before;
+    }
+
+    /**
+     * #walls undo: lifts the walls of the last {@link #avoid} still standing (never a wall {@link #miss} learned).
+     * Returns how many went; 0 when no #alternative is left to undo. Game thread only, as avoid.
+     */
+    public int undo() {
+        long[] last = avoided.poll();
+        if (last == null) return 0;
+        for (long feet : last) {
+            int x = World.keyX(feet), y = World.keyY(feet), z = World.keyZ(feet);
+            for (int k = 0; k < HIGH; k++) cells.remove(World.key(x, y + k, z));
+            long col = World.key(x, 0, z);
+            List<Integer> ys = columns.get(col);
+            if (ys != null) {
+                ys.remove(Integer.valueOf(y));
+                if (ys.isEmpty()) columns.remove(col);
+            }
+            walls--;
+        }
+        changes++;
+        return last.length;
+    }
+
+    /** How many #alternative walls {@link #undo} can still lift, one set per #alternative. */
+    public int undoable() {
+        return avoided.size();
+    }
+
+    /** A count raised by every wall made or lifted: what was drawn of the walls is out of date when it moved. */
+    public int changes() {
+        return changes;
+    }
+
+    /** Every wall cell, as a World.key. */
+    public void forEach(LongConsumer cell) {
+        for (long k : cells.keySet()) cell.accept(k);
     }
 
     private void add(int x, int y, int z) {
         columns.computeIfAbsent(World.key(x, 0, z), k -> new ArrayList<>()).add(y);
         walls++;
+        changes++;
         for (int k = 0; k < HIGH; k++) cells.put(World.key(x, y + k, z), WALL);
     }
 
@@ -187,6 +241,14 @@ public final class Barriers {
     public void apply(World w) {
         if (cells.isEmpty()) return;
         for (var e : cells.entrySet()) w.set(World.keyX(e.getKey()), World.keyY(e.getKey()), World.keyZ(e.getKey()), e.getValue());
-        if (w.contentKey != 0) w.contentKey = (w.contentKey ^ cells.size()) * 1099511628211L | 1;
+        if (w.contentKey != 0) w.contentKey = (w.contentKey ^ cellsKey()) * 1099511628211L | 1;
+    }
+
+    /** A hash of which cells hold walls: two sets of walls of the same size give different keys. */
+    long cellsKey() {
+        long[] keys = cells.keySet().stream().mapToLong(Long::longValue).sorted().toArray();
+        long h = 0xcbf29ce484222325L;
+        for (long k : keys) h = (h ^ k) * 1099511628211L;
+        return h;
     }
 }

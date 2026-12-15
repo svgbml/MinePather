@@ -31,13 +31,13 @@ class NoWayOutTest {
         return w;
     }
 
-    static final Goal GOAL = new Goal(1, 3, 21);
+    static final Goal.Block GOAL = new Goal.Block(1, 3, 21);
 
     @Test
     void theGuideLeadsIntoThePit() {
         World w = pit();
         PlayerSim p = new PlayerSim(w, 1.5, 3, 0.5, 0);
-        GuideMap m = new GuideMap(w, w.bounds(), GOAL, 3, java.util.Set.of());
+        GuideMap m = new GuideMap(w, w.bounds(), GuideParams.of(GOAL, 3, java.util.Set.of()));
         // the first steps of the guide's route go down into the pit, not round by the bridge
         boolean down = m.route(p).stream().anyMatch(c -> c[1] < 1 && c[2] > 3 && c[2] < 9);
         assertTrue(down, "the guide doesn't go through the pit, so this test tests nothing");

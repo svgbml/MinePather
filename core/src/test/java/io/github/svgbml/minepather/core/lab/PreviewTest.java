@@ -20,7 +20,7 @@ class PreviewTest {
 
     @Test
     void endsOnTheLastGoalAfterItsCheckpoint() {
-        Goal via = new Goal(10, 0, -12), goal = new Goal(25, 0, 20);
+        Goal.Block via = new Goal.Block(10, 0, -12), goal = new Goal.Block(25, 0, 20);
         List<double[]> path = Lab.preview(FLAT, FLAT.bounds(), new PlayerSim(FLAT, 0.5, 0, 0.5, 0),
                 List.of(via, goal), new PlanSettings(), () -> false);
         assertTrue(path.stream().anyMatch(p -> java.util.Arrays.equals(block(p), new int[]{10, 0, -12})), "passes the checkpoint");
@@ -28,10 +28,21 @@ class PreviewTest {
     }
 
     @Test
+    void legEndsMarkEachCheckpoint() {
+        Goal.Block via = new Goal.Block(10, 0, -12), goal = new Goal.Block(25, 0, 20);
+        List<Integer> legEnds = new java.util.ArrayList<>();
+        List<double[]> path = Lab.preview(FLAT, FLAT.bounds(), new PlayerSim(FLAT, 0.5, 0, 0.5, 0),
+                List.of(via, goal), new PlanSettings(), () -> false, null, legEnds);
+        assertEquals(2, legEnds.size(), legEnds.toString());
+        assertEquals(List.of(10, 0, -12), java.util.Arrays.stream(block(path.get(legEnds.get(0)))).boxed().toList());
+        assertEquals(path.size() - 1, legEnds.get(1));
+    }
+
+    @Test
     void stepsReplayThePreviewToItsEnd() {
         PlayerSim start = new PlayerSim(FLAT, 0.5, 0, 0.5, 0);
         List<io.github.svgbml.minepather.core.physics.Inputs> keys = new java.util.ArrayList<>();
-        List<double[]> path = Lab.preview(FLAT, FLAT.bounds(), start, List.of(new Goal(25, 0, 20)), new PlanSettings(), () -> false, keys);
+        List<double[]> path = Lab.preview(FLAT, FLAT.bounds(), start, List.of(new Goal.Block(25, 0, 20)), new PlanSettings(), () -> false, keys);
         var steps = Lab.previewSteps(start, keys);
         var last = steps.get(steps.size() - 1);
         assertEquals(java.util.Arrays.stream(block(path.get(path.size() - 1))).boxed().toList(), List.of(last.x(), last.y(), last.z()));
@@ -41,7 +52,7 @@ class PreviewTest {
     @Test
     void cancelledStopsAtTheStart() {
         List<double[]> path = Lab.preview(FLAT, FLAT.bounds(), new PlayerSim(FLAT, 0.5, 0, 0.5, 0),
-                List.of(new Goal(25, 0, 20)), new PlanSettings(), () -> true);
+                List.of(new Goal.Block(25, 0, 20)), new PlanSettings(), () -> true);
         assertEquals(1, path.size());
     }
 }

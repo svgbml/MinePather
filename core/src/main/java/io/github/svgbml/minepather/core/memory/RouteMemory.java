@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,7 +20,7 @@ import java.util.Set;
 /**
  * The route memory of one world (or server) and dimension: the sections of the routes walked there. The game adds
  * routes and forgets them, the planner reads them and drops stale ones, on another thread: every method locks.
- * Kept in a small text file, one section per line (see {@link #write}).
+ * Kept in a small text file, one section per line, each followed by its blocks (see {@link #write}).
  */
 public final class RouteMemory {
     /** A new section replaces an old one of its kind when more than this share of its positions are within a block of it. */
@@ -83,6 +84,65 @@ public final class RouteMemory {
         return List.copyOf(shown);
     }
 
+    /**
+     * Adds the sections of another memory (a friend's file, see #memory import), all but those it only showed. One
+     * that overlaps a section of its kind already here, either way round, is left out: ours is kept, so each section
+     * is here once and merging the same memory again adds nothing. Each of the other memory's routes gets a new id
+     * here; blocks are kept. Sections are only compared with those in the same 8-block cells, so a big memory merges
+     * fast. Returns how many sections it added.
+     */
+    public int merge(RouteMemory other) {
+        List<Section> in = other.written();
+        synchronized (this) {
+            Map<Cell, List<Section>> index = new HashMap<>();
+            for (Section s : sections) {
+                if (shown.contains(s)) continue;
+                Set<Cell> cells = new HashSet<>();
+                for (Pos p : s.at()) cells.add(Cell.of(s.kind(), p.x(), p.y(), p.z()));
+                for (Cell c : cells) index.computeIfAbsent(c, k -> new ArrayList<>()).add(s);
+            }
+            Map<Integer, Integer> ids = new HashMap<>();
+            int added = 0;
+            for (Section s : in) {
+                if (overlapsAny(s, index)) continue;
+                int id = ids.computeIfAbsent(s.route(), r -> ++lastRoute);
+                sections.add(s.withRoute(id));
+                added++;
+            }
+            changed |= added > 0;
+            return added;
+        }
+    }
+
+    /** The sections the file keeps: all but the shown ones. */
+    private synchronized List<Section> written() {
+        List<Section> out = new ArrayList<>(sections);
+        out.removeAll(shown);
+        return out;
+    }
+
+    /** An 8-block cell of one kind of section, for {@link #merge}. */
+    private record Cell(Kind kind, int x, int y, int z) {
+        static Cell of(Kind k, int x, int y, int z) {
+            return new Cell(k, Math.floorDiv(x, 8), Math.floorDiv(y, 8), Math.floorDiv(z, 8));
+        }
+    }
+
+    /** Whether s overlaps, either way round, a section of its kind in the index: those in the cells within a block of its positions. */
+    private static boolean overlapsAny(Section s, Map<Cell, List<Section>> index) {
+        Set<Section> seen = new HashSet<>();
+        Set<Cell> cells = new HashSet<>();
+        for (Pos p : s.at())
+            for (int dx = -1; dx <= 1; dx += 2)
+                for (int dy = -1; dy <= 1; dy += 2)
+                    for (int dz = -1; dz <= 1; dz += 2)
+                        cells.add(Cell.of(s.kind(), p.x() + dx, p.y() + dy, p.z() + dz));
+        for (Cell c : cells)
+            for (Section o : index.getOrDefault(c, List.of()))
+                if (seen.add(o) && (overlaps(s, o) || overlaps(o, s))) return true;
+        return false;
+    }
+
     /** More than {@link #OVERLAP} of a's positions are within a block of one of b's. */
     static boolean overlaps(Section a, Section b) {
         int near = 0;
@@ -114,6 +174,22 @@ public final class RouteMemory {
         shown.retainAll(sections);
         changed |= sections.size() != before;
         return before - sections.size();
+    }
+
+    /**
+     * Puts the sections in now (a repaired way, see Changes) where old was, with old's route id; with now empty, old is
+     * forgotten. Returns false if old is no longer remembered.
+     */
+    public synchronized boolean replace(Section old, List<Section> now) {
+        int i = sections.indexOf(old);
+        if (i < 0) return false;
+        sections.remove(i);
+        shown.remove(old);
+        List<Section> in = new ArrayList<>();
+        for (Section s : now) in.add(s.withRoute(old.route()));
+        sections.addAll(i, in);
+        changed = true;
+        return true;
     }
 
     /** Drops a section whose blocks are gone (see GuideMap). */
@@ -156,14 +232,25 @@ public final class RouteMemory {
         return c;
     }
 
-    /** Reads a memory file; a file that isn't there is an empty memory. */
+    /**
+     * Reads a memory file; a file that isn't there is an empty memory. A {@code #b} line gives the blocks of the
+     * section on the line before it; one with the wrong number of tokens is left out. Old files have none.
+     */
     public static RouteMemory read(Path file) throws IOException {
         RouteMemory m = new RouteMemory();
         if (!Files.exists(file)) return m;
         int line = 0;
+        boolean afterSection = false;
         for (String l : Files.readAllLines(file, StandardCharsets.UTF_8)) {
             line++;
             l = l.trim();
+            if (afterSection && l.startsWith("#b ")) {
+                List<String> tokens = List.of(l.substring(2).trim().split("\\s+"));
+                int last = m.sections.size() - 1;
+                Section s = m.sections.get(last);
+                if (tokens.size() == s.at().size()) m.sections.set(last, s.withBlocks(tokens));
+            }
+            afterSection = false;
             if (l.isEmpty() || l.startsWith("#")) continue;
             try {
                 String[] t = l.split("\\s+");
@@ -175,6 +262,7 @@ public final class RouteMemory {
                 if (at.isEmpty()) continue;
                 m.sections.add(new Section(Kind.of(t[0]), Integer.parseInt(t[1]), route, at, most, LocalDate.parse(t[3])));
                 m.lastRoute = Math.max(m.lastRoute, route);
+                afterSection = true;
             } catch (RuntimeException e) {
                 throw new IOException(file + " line " + line + ": " + e.getMessage(), e);
             }
@@ -182,17 +270,28 @@ public final class RouteMemory {
         return m;
     }
 
-    /** Writes the memory file (through a temporary file, so a crash never leaves half of one). */
+    /**
+     * Writes the memory file (through a temporary file, so a crash never leaves half of one). Format 2: a section line
+     * as in format 1, then, if its blocks are known, a {@code #b} line with a token per position. A format 1 reader
+     * skips the {@code #} lines, so it still reads the file.
+     */
     public synchronized void write(Path file) throws IOException {
         StringBuilder sb = new StringBuilder();
+        sb.append("# version 2").append('\n');
         sb.append("# MinePather route memory: one section per line").append('\n');
         sb.append("# kind number route walked, the block stood on most (x y z), then the positions in walking order").append('\n');
+        sb.append("# #b: the blocks under/at the feet for each position (? not known)").append('\n');
         for (Section s : sections) {
             if (shown.contains(s)) continue;
             sb.append(s.kind().id).append(' ').append(s.number()).append(' ').append(s.route()).append(' ').append(s.walked())
                     .append(' ').append(s.most());
             for (Pos p : s.at()) sb.append(' ').append(p);
             sb.append('\n');
+            if (!s.blocks().isEmpty()) {
+                sb.append("#b");
+                for (String b : s.blocks()) sb.append(' ').append(b);
+                sb.append('\n');
+            }
         }
         if (file.getParent() != null) Files.createDirectories(file.getParent());
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");

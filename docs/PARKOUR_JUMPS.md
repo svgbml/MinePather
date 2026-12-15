@@ -292,13 +292,117 @@ Milestone 1's moves (`Planner.java`): run 4 ticks at a fixed yaw, sprint jump he
 | Jump on a chosen tick (`0t`, `1t`, `2t`, `Nt` run) | Headhitters, 1bm 4b, ladder launch | Partly (runs come in 4-tick steps; the edge hop runs 0 to 3 ticks) |
 | Strafe or turn in the air | Every neo, cross neo, squeeze jump | Partly: one turn in the air toward the landing block (neo, double neo, neup, pane neo; triple neo after an edge hop) |
 | 45° strafe | Longest jumps, 45° sneak, burst 3+1 | No |
-| Release sneak then jump (burst) | Edge jumps with no run-up, upside-down stair headhitters | No |
-| Sneak at the end of a jump | Ladder jumps | No |
-| Hold jump / W only on some ticks (jump jam, a7, pessi, fmm) | Neos with little run-up, 1bm hh | Partly: a jump jam after the edge hop (triple neo) |
-| Walk backwards then jump forward | Backward momentum, triple neos | No |
+| Release sneak then jump (burst) | Edge jumps with no run-up, upside-down stair headhitters | Partly: a jump after a sneak-walk is a burst 0t. Burst 1t isn't a move: no station needed it (IDEAS.md 27) |
+| Sneak at the end of a jump | Ladder jumps | Not as a move of its own: the usual moves climb (jump held) and sneak on a ladder, and no station needed the hang (IDEAS.md 28) |
+| Hold jump / W only on some ticks (jump jam, a7, pessi, fmm) | Neos with little run-up, 1bm hh | Partly: a jump jam after the edge hop (triple neo); jump on every second tick up stairs (the stair boost, 4 or 8 ticks). Pessi and fmm: no station needed them (IDEAS.md 29) |
+| Walk backwards then jump forward | Backward momentum, triple neos | No. No station needed it: the planner makes the 2bm 4x2 and 5-2 without (IDEAS.md 30) |
 | Don't sneak on landing | Slime and bed bounces | Yes (no sneak by default) |
 
 The block shapes in section 6 also need to be in `Blocks.java` for these jumps to be planned. Slipperiness, soul sand, honey, slime, cobweb, powder snow, ladders, vines, scaffolding and water already are.
+
+## 11. Failing real-map stages
+
+Stages of the real maps (`maps run`, see the README's "Real maps") that fail every attempt, and why. The maps are other people's work and never committed, so a failing stage becomes a built-in station of the same jump type in the jump course, like the Ascend ones in section 6, or gets a line saying why it can't be done: a physics limit, a server mechanic the client can't see, or a technique from section 7 the planner doesn't have.
+
+The list starts with the last run of each map on 11 December 2026 (`docs/lab-log/2026-12.md`, every stage once, `--fall-damage 10`, code `2f8673b`):
+
+- Ascend made all 63 stages it ran (stage 59 wasn't in that run), so it has no rows.
+- Doomsday Parkour made 12 of 23 (stages 3 and 4 weren't in the run): 11 rows.
+- Parkour Limbo made 20 of 88 (levels 8 to 10, 20, 21, 49, 50, 70, 71, 82, 83 and 100 weren't in the run): 68 rows.
+
+Those runs logged only made or missed per stage, so none of the rows has a cause or jump type yet.
+
+| Map | Stage | Cause | Jump type | Station, or why it can't be done |
+|---|---|---|---|---|
+| Doomsday Parkour | stage 2 | not rerun yet | - | - |
+| Doomsday Parkour | stage 11 | not rerun yet | - | - |
+| Doomsday Parkour | stage 12 | not rerun yet | - | - |
+| Doomsday Parkour | stage 13 | not rerun yet | - | - |
+| Doomsday Parkour | stage 14 | not rerun yet | - | - |
+| Doomsday Parkour | stage 15 | not rerun yet | - | - |
+| Doomsday Parkour | stage 16 | not rerun yet | - | - |
+| Doomsday Parkour | stage 19 | not rerun yet | - | - |
+| Doomsday Parkour | stage 21 | not rerun yet | - | - |
+| Doomsday Parkour | stage 24 | not rerun yet | - | - |
+| Doomsday Parkour | stage 25 | not rerun yet | - | - |
+| Parkour Limbo | stage 4 | not rerun yet | - | - |
+| Parkour Limbo | stage 5 | not rerun yet | - | - |
+| Parkour Limbo | stage 6 | not rerun yet | - | - |
+| Parkour Limbo | stage 7 | not rerun yet | - | - |
+| Parkour Limbo | stage 11 | not rerun yet | - | - |
+| Parkour Limbo | stage 12 | not rerun yet | - | - |
+| Parkour Limbo | stage 13 | not rerun yet | - | - |
+| Parkour Limbo | stage 14 | not rerun yet | - | - |
+| Parkour Limbo | stage 17 | not rerun yet | - | - |
+| Parkour Limbo | stage 22 | not rerun yet | - | - |
+| Parkour Limbo | stage 23 | not rerun yet | - | - |
+| Parkour Limbo | stage 24 | not rerun yet | - | - |
+| Parkour Limbo | stage 25 | not rerun yet | - | - |
+| Parkour Limbo | stage 26 | not rerun yet | - | - |
+| Parkour Limbo | stage 27 | not rerun yet | - | - |
+| Parkour Limbo | stage 28 | not rerun yet | - | - |
+| Parkour Limbo | stage 29 | not rerun yet | - | - |
+| Parkour Limbo | stage 30 | not rerun yet | - | - |
+| Parkour Limbo | stage 31 | not rerun yet | - | - |
+| Parkour Limbo | stage 32 | not rerun yet | - | - |
+| Parkour Limbo | stage 33 | not rerun yet | - | - |
+| Parkour Limbo | stage 34 | not rerun yet | - | - |
+| Parkour Limbo | stage 35 | not rerun yet | - | - |
+| Parkour Limbo | stage 39 | not rerun yet | - | - |
+| Parkour Limbo | stage 40 | not rerun yet | - | - |
+| Parkour Limbo | stage 41 | not rerun yet | - | - |
+| Parkour Limbo | stage 43 | not rerun yet | - | - |
+| Parkour Limbo | stage 45 | not rerun yet | - | - |
+| Parkour Limbo | stage 46 | not rerun yet | - | - |
+| Parkour Limbo | stage 47 | not rerun yet | - | - |
+| Parkour Limbo | stage 48 | not rerun yet | - | - |
+| Parkour Limbo | stage 54 | not rerun yet | - | - |
+| Parkour Limbo | stage 55 | not rerun yet | - | - |
+| Parkour Limbo | stage 57 | not rerun yet | - | - |
+| Parkour Limbo | stage 58 | not rerun yet | - | - |
+| Parkour Limbo | stage 59 | not rerun yet | - | - |
+| Parkour Limbo | stage 60 | not rerun yet | - | - |
+| Parkour Limbo | stage 61 | not rerun yet | - | - |
+| Parkour Limbo | stage 62 | not rerun yet | - | - |
+| Parkour Limbo | stage 63 | not rerun yet | - | - |
+| Parkour Limbo | stage 64 | not rerun yet | - | - |
+| Parkour Limbo | stage 65 | not rerun yet | - | - |
+| Parkour Limbo | stage 66 | not rerun yet | - | - |
+| Parkour Limbo | stage 67 | not rerun yet | - | - |
+| Parkour Limbo | stage 68 | not rerun yet | - | - |
+| Parkour Limbo | stage 69 | not rerun yet | - | - |
+| Parkour Limbo | stage 72 | not rerun yet | - | - |
+| Parkour Limbo | stage 73 | not rerun yet | - | - |
+| Parkour Limbo | stage 74 | not rerun yet | - | - |
+| Parkour Limbo | stage 75 | not rerun yet | - | - |
+| Parkour Limbo | stage 76 | not rerun yet | - | - |
+| Parkour Limbo | stage 77 | not rerun yet | - | - |
+| Parkour Limbo | stage 78 | not rerun yet | - | - |
+| Parkour Limbo | stage 79 | not rerun yet | - | - |
+| Parkour Limbo | stage 81 | not rerun yet | - | - |
+| Parkour Limbo | stage 84 | not rerun yet | - | - |
+| Parkour Limbo | stage 86 | not rerun yet | - | - |
+| Parkour Limbo | stage 87 | not rerun yet | - | - |
+| Parkour Limbo | stage 88 | not rerun yet | - | - |
+| Parkour Limbo | stage 89 | not rerun yet | - | - |
+| Parkour Limbo | stage 90 | not rerun yet | - | - |
+| Parkour Limbo | stage 91 | not rerun yet | - | - |
+| Parkour Limbo | stage 92 | not rerun yet | - | - |
+| Parkour Limbo | stage 94 | not rerun yet | - | - |
+| Parkour Limbo | stage 95 | not rerun yet | - | - |
+| Parkour Limbo | stage 97 | not rerun yet | - | - |
+| Parkour Limbo | stage 98 | not rerun yet | - | - |
+| Parkour Limbo | stage 99 | not rerun yet | - | - |
+
+### How to fill this
+
+Put the map exports and their `.stages.json` files in `core/maps/real/` (README, "Real maps"), then:
+
+```
+./gradlew -p core run --args="maps run --trials 1 --failed failed.txt"
+```
+
+`core/failed.txt` gets a line per stage that failed its attempt: map, stage, the last plan's status and text, the guide step a search was stuck on, the closest spot to the goal it stood on, and the guide's next step from there. The status and stuck step go in the Cause column; the closest spot and the guide's next step point at the jump it couldn't make. To watch that jump, replay the stage tick by tick with `./gradlew -p core run --args="maps run --trials 1 --stage 'stage 11' --trace"`, (every map's stage of that name), or save the jump in the game with `#station`, copy the file to the gitignored `core/maps/real/stations/` and run it with `course run --extra maps/real/stations`. Then, per row: name the jump type (sections 3 to 6), and either build a station of that type in `JumpCourse` and name it in the last column, or say there why it can't be done. A stage that the rerun makes leaves the table.
 
 ## Sources
 

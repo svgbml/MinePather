@@ -31,7 +31,7 @@ class TerrainRoutesTest {
         PlanSettings ps = new PlanSettings();
         ps.timeBudgetMs = 2000;
         ps.cpuTimeBudget = true; // the same search however busy the machine is
-        RouteRunner.Result r = RouteRunner.run(w, new PlayerSim(w, sx + 0.5, sy, sz + 0.5, 0), new Goal(gx, gy, gz), ps, null);
+        RouteRunner.Result r = RouteRunner.run(w, new PlayerSim(w, sx + 0.5, sy, sz + 0.5, 0), new Goal.Block(gx, gy, gz), ps, null);
         assertTrue(r.reached(), name + ": " + r);
         assertTrue(r.plans() <= maxPlans, name + " took " + r.plans() + " plans: " + r);
     }
@@ -52,7 +52,7 @@ class TerrainRoutesTest {
         PlanSettings ps = new PlanSettings();
         ps.timeBudgetMs = 2000;
         ps.cpuTimeBudget = true;
-        RouteRunner.Result r = RouteRunner.run(w, open, new PlayerSim(w, sx + 0.5, sy, sz + 0.5, 0), new Goal(gx, gy, gz), ps, null);
+        RouteRunner.Result r = RouteRunner.run(w, open, new PlayerSim(w, sx + 0.5, sy, sz + 0.5, 0), new Goal.Block(gx, gy, gz), ps, null);
         assertTrue(r.reached(), name + ": " + r);
         assertTrue(r.plans() <= 2, name + " took " + r.plans() + " plans: " + r);
         int opened = 0;
@@ -73,7 +73,7 @@ class TerrainRoutesTest {
         PlanSettings ps = new PlanSettings();
         ps.timeBudgetMs = 1000;
         ps.cpuTimeBudget = true;
-        RouteRunner.Result r = RouteRunner.run(w, new PlayerSim(w, 333.5, 72, 233.5, 0), new Goal(144, 66, 278), ps, null);
+        RouteRunner.Result r = RouteRunner.run(w, new PlayerSim(w, 333.5, 72, 233.5, 0), new Goal.Block(144, 66, 278), ps, null);
         assertFalse(r.reached(), r.toString());
         assertTrue(Math.abs(r.end()[0] - 333.5) < 3 && Math.abs(r.end()[2] - 233.5) < 3, "left the house: " + r);
     }
@@ -86,7 +86,7 @@ class TerrainRoutesTest {
     @Test
     void roughMapExpandsEachNodeOnce() {
         World w = Terrain.generate(384, 1);
-        Goal g = new Goal(72, 69, 92);
+        Goal.Block g = new Goal.Block(72, 69, 92);
         PlayerSim p = new PlayerSim(w, 130.5, 69, 296.5, 0);
         CoarseMap c = new CoarseMap(w, w.bounds(), g, 3, p);
         assertTrue(c.reachesGoal(p));

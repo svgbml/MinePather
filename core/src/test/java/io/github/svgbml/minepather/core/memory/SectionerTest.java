@@ -160,4 +160,52 @@ class SectionerTest {
         List<Section> s = new Sectioner(ground()).sections(w.steps, DAY);
         assertEquals(List.of(Kind.GROUND, Kind.UP_CLIMB, Kind.TOP_PLATFORM), kinds(s), names(s).toString());
     }
+
+    /** Stopped halfway across: the section it was in (climb2) and everything after are dropped. */
+    @Test
+    void aStoppedWalkDropsTheSectionItWasIn() {
+        Walk w = new Walk().walkX(0, 3, 0, 0)
+                .to(How.JUMP, 4, 1, 0).to(How.JUMP, 5, 2, 0).to(How.JUMP, 5, 3, 1)
+                .to(How.JUMP, 4, 4, 1).to(How.JUMP, 4, 5, 0).to(How.JUMP, 5, 6, 0)
+                .to(How.JUMP, 8, 6, 0).to(How.JUMP, 11, 6, 0).to(How.JUMP, 14, 6, 0); // stopped across, in climb2
+        assertEquals(List.of("ground1", "climb1", "climb2"), names(new Sectioner(ground()).sections(w.steps, DAY)));
+        List<List<Section>> kept = new Sectioner(ground()).stoppedRoutes(w.steps, DAY);
+        assertEquals(1, kept.size());
+        assertEquals(List.of("ground1", "climb1"), names(kept.get(0)));
+    }
+
+    /** Stopped on the roof: the top platform is the section it was in, so it isn't kept. */
+    @Test
+    void aStoppedWalkHasNoTopPlatform() {
+        Walk w = new Walk().walkX(0, 3, 0, 0)
+                .to(How.JUMP, 4, 1, 0).to(How.JUMP, 5, 2, 0).to(How.JUMP, 5, 3, 1)
+                .to(How.JUMP, 4, 4, 1).to(How.JUMP, 4, 5, 0).to(How.JUMP, 5, 6, 0)
+                .to(How.JUMP, 8, 6, 0).to(How.JUMP, 11, 6, 0).to(How.JUMP, 14, 6, 0)
+                .walkX(15, 19, 6, 0);                              // stopped on the roof
+        List<Section> kept = new Sectioner(ground()).stoppedRoutes(w.steps, DAY).get(0);
+        assertEquals(List.of(Kind.GROUND, Kind.UP_CLIMB, Kind.ACROSS_CLIMB), kinds(kept));
+    }
+
+    /** A teleport ended the first route, so it is kept whole; the route after it loses its last section. */
+    @Test
+    void aStoppedWalkKeepsTheRoutesBeforeATeleport() {
+        Walk w = new Walk().walkX(0, 3, 0, 0).to(How.JUMP, 4, 1, 0).to(How.JUMP, 5, 2, 0).walkX(6, 10, 2, 0)
+                .to(How.TELEPORT, 30, 0, 0).walkX(31, 34, 0, 0);
+        List<List<Section>> kept = new Sectioner(ground()).stoppedRoutes(w.steps, DAY);
+        assertEquals(1, kept.size(), "the route after the teleport had one section, the one stopped in");
+        assertEquals(new Sectioner(ground()).sections(Sectioner.routes(w.steps).get(0), DAY), kept.get(0));
+    }
+
+    /** Stopped while still in the first section: nothing is kept. */
+    @Test
+    void aStoppedWalkInItsFirstSectionKeepsNothing() {
+        Walk w = new Walk().walkX(0, 6, 0, 0);
+        assertEquals(List.of(), new Sectioner(ground()).stoppedRoutes(w.steps, DAY));
+    }
+
+    /** Stopped before the first step: nothing is kept, and nothing fails. */
+    @Test
+    void aStoppedWalkWithNoStepsKeepsNothing() {
+        assertEquals(List.of(), new Sectioner(ground()).stoppedRoutes(List.of(), DAY));
+    }
 }

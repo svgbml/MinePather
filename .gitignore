@@ -16,3 +16,8 @@ run/
 
 # Claude Code (local settings and worktrees)
 .claude/
+
+# Third-party parkour maps for `maps run` (never committed), the nightly run's output and `maps run --failed failed.txt`
+core/maps/real/
+maps-nightly.log
+core/failed.txt

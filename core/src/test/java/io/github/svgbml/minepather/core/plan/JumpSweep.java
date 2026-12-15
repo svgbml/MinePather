@@ -28,7 +28,7 @@ final class JumpSweep {
         }
 
         Goal goal() {
-            return new Goal(dx, F + dy, gap);
+            return new Goal.Block(dx, F + dy, gap);
         }
 
         double[] start() {
@@ -74,7 +74,7 @@ final class JumpSweep {
                 s.cpuTimeBudget = true;
                 // the guide alone first: a jump it rules out is not the planner's to make
                 Plan first = new Planner(w, RouteRunner.area(w.bounds(), p, j.goal(), PlanSettings.AREA_MARGIN), j.goal(), s, 20).plan(p.copy());
-                if (first.status().startsWith("no route: nothing")) return null;
+                if (first.status().nothingConnects()) return null;
                 RouteRunner.Result r = RouteRunner.run(w, p, j.goal(), s, null);
                 String extra = "";
                 if (!r.reached() && oracle) {

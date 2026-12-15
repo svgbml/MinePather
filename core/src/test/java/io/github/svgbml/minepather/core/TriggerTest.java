@@ -70,17 +70,17 @@ class TriggerTest {
     @Test
     void pressesTheButtonToReachAnIslandNothingElseJoins() {
         World w = islands();
-        Goal goal = new Goal(32, 10, 2);
+        Goal.Block goal = new Goal.Block(32, 10, 2);
         PlanSettings s = new PlanSettings();
         PlayerSim p = new PlayerSim(w, 0.5, 0, -3.5, 0);
         int[] b = {-10, -2, -10, 40, 20, 10};
         Plan first = new Planner(w, b, goal, s, 20).plan(p);
-        assertEquals("teleported", first.status());
+        assertEquals(Plan.Status.TELEPORTED, first.status());
         for (Inputs in : first.inputs()) p.tick(in);
         assertEquals(1, p.triggered);
         assertEquals(30.5, p.x, 1e-9);
         Plan second = new Planner(w, b, goal, s, 20).plan(p);
-        assertTrue(second.complete(), second.status());
+        assertTrue(second.complete(), second.text());
         for (Inputs in : second.inputs()) p.tick(in);
         assertTrue(goal.reached(p));
     }
@@ -94,9 +94,9 @@ class TriggerTest {
         MapFile.addTriggers(w, List.of(new MapFile.Command(0, 1, 5, "execute as @p run tp @s 0 3 110")));
         assertEquals(1, w.triggers.size());
         PlayerSim p = new PlayerSim(w, 0.5, 0, 1.5, 180);
-        Plan plan = new Planner(w, new int[]{-10, -3, -20, 10, 8, 10}, new Goal(0, 0, -14), new PlanSettings(), 20).plan(p);
+        Plan plan = new Planner(w, new int[]{-10, -3, -20, 10, 8, 10}, new Goal.Block(0, 0, -14), new PlanSettings(), 20).plan(p);
         assertFalse(plan.complete());
-        assertNotEquals("teleported", plan.status());
+        assertNotEquals(Plan.Status.TELEPORTED, plan.status());
         for (Inputs in : plan.inputs()) p.tick(in);
         assertEquals(0, p.triggered);
     }
@@ -132,16 +132,16 @@ class TriggerTest {
         World w = new World().fill(-6, -1, -6, 6, -1, 6, "stone").fill(-6, 0, 3, 6, 2, 6, "stone")
                 .set(-4, 0, -4, "stone_pressure_plate").set(-4, -2, -4, "command_block");
         MapFile.addTriggers(w, List.of(new MapFile.Command(-4, -2, -4, "effect give @p jump_boost 30 2")));
-        Goal goal = new Goal(0, 3, 4);
+        Goal.Block goal = new Goal.Block(0, 3, 4);
         PlanSettings s = new PlanSettings();
         PlayerSim p = new PlayerSim(w, 2.5, 0, 0.5, 0);
         int[] b = {-8, -2, -8, 8, 8, 8};
         Plan first = new Planner(w, b, goal, s, 20).plan(p);
-        assertEquals("effects changed", first.status());
+        assertEquals(Plan.Status.EFFECTS_CHANGED, first.status());
         for (Inputs in : first.inputs()) p.tick(in);
         assertEquals(3, p.jumpBoost);
         Plan second = new Planner(w, b, goal, s, 20).plan(p);
-        assertTrue(second.complete(), second.status());
+        assertTrue(second.complete(), second.text());
         for (Inputs in : second.inputs()) p.tick(in);
         assertTrue(goal.reached(p));
     }
@@ -244,6 +244,13 @@ class TriggerTest {
     void readsLevitationAndSlowFallingInBothCommandStyles() {
         assertEquals(List.of(new Trigger.Effect("levitation", 2, 100)), effectsOf("effect @p 25 5 1"));
         assertEquals(List.of(new Trigger.Effect("slow_falling", 1, 200)), effectsOf("effect give @a minecraft:slow_falling 10"));
+    }
+
+    /** Fire Resistance is id 12 in the pre-1.13 command; given, a plate puts it on the player for its time. */
+    @Test
+    void readsFireResistanceAndDolphinsGrace() {
+        assertEquals(List.of(new Trigger.Effect("fire_resistance", 1, 600)), effectsOf("effect @p 12 30 0"));
+        assertEquals(List.of(new Trigger.Effect("dolphins_grace", 1, 200)), effectsOf("effect give @p minecraft:dolphins_grace 10"));
     }
 
     @Test

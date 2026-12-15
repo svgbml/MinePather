@@ -5,7 +5,7 @@ package io.github.svgbml.minepather.core.physics;
  * give the other versions' behaviour. Each was found by comparing the game's own code of every supported version with
  * 1.20.1. The mod sets {@link #current} once, for the version it runs in; the lab uses 1.20.1, or the version in the system property minepather.mc.
  */
-public final class MoveRules {
+public final class MoveRules implements Cloneable {
     /** The rules every new {@link PlayerSim} takes. */
     public static volatile MoveRules current = of(System.getProperty("minepather.mc", "1.20.1"));
 
@@ -34,9 +34,17 @@ public final class MoveRules {
     final boolean eyeNoOffset;
     /** 1.21+: step-up tries the heights of the blocks around you, lowest first, from where you land. */
     final boolean newStepUp;
-    /** 1.21.2 to 1.21.4: crouching, using an item or blindness stop a sprint at once. */
+    /** 1.21+: Depth Strider is the water_movement_efficiency attribute (0.33333334 a level, no division by 3). */
+    final boolean waterEfficiencyAttribute;
+    /**
+     * 1.21.4 only: crouching, using an item or blindness stop a sprint at once (LocalPlayer.shouldStopSprinting, which
+     * 1.21.2 and 1.21.3 don't have).
+     */
     final boolean slowStopsSprint;
-    /** 1.21.2 to 1.21.4: the client counts no fall distance, so the sneak edge test sees none. */
+    /**
+     * 1.21.4 only: the client counts no fall distance (Entity.move skips checkFallDamage when isControlledByClient,
+     * which 1.21.2 and 1.21.3 don't have), so the sneak edge test sees none.
+     */
     final boolean clientNoFall;
     /** 1.21.2+: slime takes all fall damage away, sneaking or not. */
     final boolean slimeNoDamage;
@@ -48,6 +56,16 @@ public final class MoveRules {
     final boolean tinyMoves;
     /** 1.21.5+: fall distance counts the landing tick and damage rounds down (floor(fd + 1e-6 - 3)). */
     final boolean newFallDamage;
+    /**
+     * 1.21.5+: a bubble column's top block throws you up (onAboveBubbleColumn) when the block above it has no collision
+     * and no fluid; before, only when it is air.
+     */
+    final boolean bubbleTopOpen;
+    /**
+     * 1.21.5+: leather boots climb powder snow when the body's box was in powder snow (wasInPowderSnow, from the tick
+     * before), not only with powder snow at the feet.
+     */
+    final boolean powderClimbInBox;
     /** 1.21.5+: horizontal speed under 0.003 stops both x and z together. */
     final boolean jointCutoff;
     /** 1.21.5+: the keys become a normalized vector, scaled, then mapped to a square (diagonals change a little). */
@@ -56,6 +74,46 @@ public final class MoveRules {
     final boolean probeInset;
     /** 1.21.11+: sine and cosine take a double angle. */
     final boolean sinDouble;
+    /**
+     * Before 1.18: a glide's lift (LivingEntity.travel, fall flying) is cos²(pitch) in float, from Mth.cos; from 1.18
+     * in double, from Math.cos.
+     */
+    final boolean floatGlideLift;
+    /** 1.21.5+: a glide that reaches a climbable block stops (travelFallFlying: travelInAir, then stopFallFlying). */
+    final boolean climbStopsGlide;
+    /** 1.21+: wind charges can be thrown (WindChargeItem; experimental in 1.20.5 and 1.20.6, so off there). */
+    final boolean windCharges;
+    /**
+     * 1.21.2+ (seen in 1.21.4; 1.21.1 has the old rule): after a wind charge's knock, a landing at or above the impact
+     * ends the impulse at once (Player.causeFallDamage: min(fd, impactY - y) &lt;= 0 resets it); before, it stays until
+     * the 40 ticks of grace are over, so a later fall below the impact still counts only from the impact.
+     */
+    final boolean impulseGrace;
+    /** 1.20.5+: a bucket reaches as far as the block interaction range (4.5), not Item.getPlayerPOVHitResult's 5. */
+    final boolean useReachAttribute;
+    /** 1.19+: a throw's spread is triangle(0, 0.0172275) per axis (RandomSource.triangle); before, Gaussian × 0.0075. */
+    final boolean triangleSpread;
+    /**
+     * 1.21.2+: a thrown projectile takes its gravity and drag, then tests the move for a hit and moves to the hit point
+     * (ThrowableProjectile.tick, seen in 1.21.4); before (1.21.1), it tests the move first, from where it is, and is
+     * hit there: an ender pearl's teleport goes to its place before the tick that hits.
+     */
+    final boolean projectileMovesFirst;
+    /** 1.20.5+: a projectile's gravity is the double 0.03 (getDefaultGravity); before, the float 0.03F (getGravity). */
+    final boolean projectileGravityDouble;
+    /**
+     * 1.21+: a throw adds the thrower's whole motion (Projectile.shootFromRotation: getKnownMovement, which for a
+     * ServerPlayer is the movement the client last sent); before (1.20.6: getDeltaMovement), the server's own copy of
+     * the player, which falls as you do (LivingEntity.aiStep runs travel with no keys) but no walk moves: only the
+     * vertical part, off the ground. Only {@link Projectile} reads it.
+     */
+    final boolean knownShooterMotion;
+    /**
+     * Not a version's rule but a mod's (MinePather+'s #toggle fencejump, like the Jump Over Fences mod): a jump with a
+     * fence, wall or fence gate in the 3 × 3 blocks around the feet gets 0.05 more up (0.42 becomes 0.47), so its top is
+     * 1.5376 instead of 1.2522 and clears a fence (1.5). Off unless set with {@link #withFenceJump}.
+     */
+    boolean fenceJump;
 
     private MoveRules(String version) {
         this.version = version;
@@ -73,22 +131,51 @@ public final class MoveRules {
         sprintBoostDouble = v >= 2005;
         eyeNoOffset = v >= 2005;
         newStepUp = v >= 2100;
-        slowStopsSprint = v >= 2102 && v < 2105;
-        clientNoFall = v >= 2102 && v < 2105;
+        waterEfficiencyAttribute = v >= 2100;
+        slowStopsSprint = v == 2104;
+        clientNoFall = v == 2104;
         slimeNoDamage = v >= 2102;
         effectsAfterTravel = v >= 2102;
         gravityAfterMove = v >= 2102;
         tinyMoves = v >= 2102;
         newFallDamage = v >= 2105;
+        windCharges = v >= 2100;
+        impulseGrace = v >= 2102;
+        useReachAttribute = v >= 2005;
+        triangleSpread = v >= 1900;
+        projectileMovesFirst = v >= 2102;
+        projectileGravityDouble = v >= 2005;
+        knownShooterMotion = v >= 2100;
+        bubbleTopOpen = v >= 2105;
+        powderClimbInBox = v >= 2105;
         jointCutoff = v >= 2105;
         newInput = v >= 2105;
         probeInset = v >= 2105;
         sinDouble = v >= 2111;
+        floatGlideLift = v < 1800;
+        climbStopsGlide = v >= 2105;
     }
 
     /** The rules of a Minecraft version such as "1.21.4"; versions past the newest known one get its rules. */
     public static MoveRules of(String version) {
         return new MoveRules(version);
+    }
+
+    /** These rules with the fence jump on or off (see {@link #fenceJump}); this when it already is. */
+    public MoveRules withFenceJump(boolean on) {
+        if (fenceJump == on) return this;
+        try {
+            MoveRules r = (MoveRules) clone();
+            r.fenceJump = on;
+            return r;
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** Whether a jump next to a fence, wall or fence gate gets the extra lift (see {@link #withFenceJump}). */
+    public boolean fenceJump() {
+        return fenceJump;
     }
 
     /** "1.21.4" -> 2104, "1.16.5" -> 1605, "1.20" -> 2000. */
@@ -103,6 +190,6 @@ public final class MoveRules {
 
     @Override
     public String toString() {
-        return "movement of " + version;
+        return "movement of " + version + (fenceJump ? " with fence jumps" : "");
     }
 }

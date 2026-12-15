@@ -15,11 +15,12 @@ public final class Players {
 
     /** Whether e glows: a player shown, or an entity the hunt looks for. */
     public static boolean glows(Entity e) {
-        return shown(e) || Finder.entityShown(e);
+        return shown(e) && PathRender.looks.glow() || Finder.entityShown(e);
     }
 
     /** Whether e is a player to outline: anyone but you, while show players is on. */
     public static boolean shown(Entity e) {
         return false;
     }
+
 }

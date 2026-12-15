@@ -25,12 +25,8 @@ public final class GuideCache {
     /** World.version() of {@link #world} when the map was made: a world edited in place is another world. */
     private int version;
     private int[] bounds;
-    private Goal goal;
-    private double maxDrop;
-    private Set<DeadEnds.Step> dead;
     private int[] area;
     private Goal areaGoal;
-    private CoarseMap coarseMap;
     private CoarseMap rough;
     private World roughWorld;
     private long roughKey;
@@ -58,7 +54,7 @@ public final class GuideCache {
                 && (p.y >= r[1] + 8 || r[1] <= mb[1]) && (p.y <= r[4] - 8 || r[4] >= mb[4]);
         if (!same) {
             if (!build) return null;
-            roughRegion = PlanArea.coarseRegion(mb, p, g);
+            roughRegion = PlanArea.coarseRegion(mb, p, g.nearest(w, p.bx(), p.by(), p.bz()));
             rough = new CoarseMap(w, roughRegion, mb, g, drop, p);
             roughWorld = w;
             roughKey = w.contentKey;
@@ -77,75 +73,73 @@ public final class GuideCache {
         return area.clone();
     }
 
-    synchronized GuideMap get(World w, int[] b, Goal g, double drop, Set<DeadEnds.Step> d) {
-        return get(w, b, g, drop, d, 0, 0);
+    /**
+     * The goal of a running goto moved (#follow): when g's block lies inside the last area with {@code margin} blocks
+     * to spare on every side (x and z; y the whole height), the area is kept for g, so {@link #area} hands it back and
+     * the stand cells found in it stay; otherwise nothing changes. A goal with no block of its own (a height, the
+     * surface, an area) leaves the area as it is.
+     */
+    public synchronized void retarget(Goal g, int margin) {
+        Goal.Block b = g instanceof Goal.Block k ? k : g instanceof Goal.Near n ? new Goal.Block(n.x(), n.y(), n.z()) : null;
+        if (area == null || b == null) return;
+        if (b.x() - margin < area[0] || b.x() + margin > area[3] || b.z() - margin < area[2] || b.z() + margin > area[5]
+                || b.y() < area[1] || b.y() > area[4]) return;
+        areaGoal = g;
     }
 
-    /** For a player with these jump boost and speed levels. */
-    synchronized GuideMap get(World w, int[] b, Goal g, double drop, Set<DeadEnds.Step> d, int jumpBoost, int speed) {
-        return get(w, b, g, drop, d, jumpBoost, speed, null);
+    /** The stand cells of w inside b by those rules: the last ones when all of that is the same. */
+    private synchronized StandCells cells(World w, int[] b, StandCells.Rules rules) {
+        boolean sameCells = cells != null && ((w == cellsWorld && w.version() == cellsVersion) || (w.contentKey != 0 && w.contentKey == cellsKey))
+                && Arrays.equals(b, cells.bounds) && cells.rules.equals(rules);
+        if (!sameCells) {
+            cells = new StandCells(w, b, rules);
+            cellsWorld = w;
+            cellsKey = w.contentKey;
+            cellsVersion = w.version();
+        }
+        return cells;
     }
 
-    /** With the rough map that rates the ways out when the goal lies outside the box (see GuideMap). */
-    synchronized GuideMap get(World w, int[] b, Goal g, double drop, Set<DeadEnds.Step> d, int jumpBoost, int speed, CoarseMap c) {
-        return get(w, b, g, drop, d, jumpBoost, speed, c, 0);
+    /** The cache whose stand cells this one uses (a {@link #side} cache), or null. */
+    private final GuideCache owner;
+    private GuideCache side;
+
+    public GuideCache() {
+        this(null);
     }
 
-    /** With the ticks a unit of {@link Hardness} costs (see GuideMap). */
-    synchronized GuideMap get(World w, int[] b, Goal g, double drop, Set<DeadEnds.Step> d, int jumpBoost, int speed, CoarseMap c,
-                              double hardCost) {
-        return get(w, b, g, drop, d, jumpBoost, speed, c, hardCost, true);
-    }
-
-    /** With whether the planner keeps out of hazards (PlanSettings.avoidHazards; see GuideMap). */
-    synchronized GuideMap get(World w, int[] b, Goal g, double drop, Set<DeadEnds.Step> d, int jumpBoost, int speed, CoarseMap c,
-                              double hardCost, boolean avoidHazards) {
-        return get(w, b, g, drop, d, jumpBoost, speed, c, hardCost, avoidHazards, null);
-    }
-
-    /** With the route memory (null for none; see below). */
-    synchronized GuideMap get(World w, int[] b, Goal g, double drop, Set<DeadEnds.Step> d, int jumpBoost, int speed, CoarseMap c,
-                              double hardCost, boolean avoidHazards, RouteMemory memory) {
-        return get(w, b, g, drop, d, JumpProfile.of(jumpBoost, speed), c, hardCost, avoidHazards, memory);
+    private GuideCache(GuideCache owner) {
+        this.owner = owner;
     }
 
     /**
-     * For a player with these effects (JumpProfile), with the route memory (null for none). The remembered sections
-     * that apply to the goal are part of the key: a map made with them is never reused without them, or the other
-     * way round.
+     * A second cache beside this one that shares its stand cells: for the guide from another start in the same area,
+     * after a potion's effect (Planner.toDrink), so this one's map is kept for the next plan.
      */
-    synchronized GuideMap get(World w, int[] b, Goal g, double drop, Set<DeadEnds.Step> d, JumpProfile pf, CoarseMap c,
-                              double hardCost, boolean avoidHazards, RouteMemory memory) {
-        return get(w, b, g, drop, d, pf, c, hardCost, avoidHazards, memory, true, true);
+    public synchronized GuideCache side() {
+        if (side == null) side = new GuideCache(this);
+        return side;
     }
 
-    /** With whether jumps may go round a wall's end and round a corner (see GuideMap). */
-    synchronized GuideMap get(World w, int[] b, Goal g, double drop, Set<DeadEnds.Step> d, JumpProfile pf, CoarseMap c,
-                              double hardCost, boolean avoidHazards, RouteMemory memory, boolean neos, boolean airTurns) {
+    /**
+     * The guide map for p on the blocks of w inside b: the last one when all of that is the same. The remembered
+     * sections that apply to the goal are part of the key: a map made with them is never reused without them, or the
+     * other way round.
+     */
+    synchronized GuideMap get(World w, int[] b, GuideParams p) {
+        RouteMemory memory = p.memory();
         boolean same = map != null && ((w == world && w.version() == version) || (w.contentKey != 0 && w.contentKey == key))
-                && Arrays.equals(b, bounds) && g.equals(goal) && drop == maxDrop && d.equals(dead)
-                && map.pf == pf && c == coarseMap && map.hardCost == hardCost
-                && map.avoidHazards == avoidHazards && map.neos == neos && map.airTurns == airTurns
-                && map.memory == memory && (memory == null || map.applicable().equals(map.applied));
+                && Arrays.equals(b, bounds) && p.sameAs(map.params)
+                && (memory == null || map.applicable().equals(map.applied));
         if (!same) {
-            boolean sameCells = cells != null && ((w == cellsWorld && w.version() == cellsVersion) || (w.contentKey != 0 && w.contentKey == cellsKey))
-                    && Arrays.equals(b, cells.bounds) && cells.avoidHazards == avoidHazards;
-            if (!sameCells) {
-                cells = new StandCells(w, b, avoidHazards);
-                cellsWorld = w;
-                cellsKey = w.contentKey;
-                cellsVersion = w.version();
-            }
-            map = new GuideMap(cells, g, drop, d, pf, c, hardCost, memory, neos, airTurns);
-            coarseMap = c;
+            StandCells c = owner != null ? owner.cells(w, b, p.rules()) : cells(w, b, p.rules());
+            map = new GuideMap(c, p);
             world = w;
             key = w.contentKey;
             version = w.version();
             bounds = b.clone();
-            goal = g;
-            maxDrop = drop;
-            dead = Set.copyOf(d);
         }
+        map.uses++;
         return map;
     }
 }

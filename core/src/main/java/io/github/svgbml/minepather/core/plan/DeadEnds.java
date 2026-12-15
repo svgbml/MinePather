@@ -35,14 +35,36 @@ public final class DeadEnds {
     }
 
     /**
+     * A lever (lx, ly, lz) and the closed iron door or trapdoor it was paired with (dx, dy, dz: a door's lower half),
+     * see {@link Levers}. Banned once flipping it left the door shut.
+     */
+    public record Lever(int lx, int ly, int lz, int dx, int dy, int dz) {
+        @Override
+        public String toString() {
+            return lx + " " + ly + " " + lz;
+        }
+    }
+
+    /**
      * Shared with the plans (PlanSettings.deadEnds), which read it on their own thread while retry may change it here:
      * a set that can be read while it changes, and each plan works from a copy (Planner.plan).
      */
     private final Set<Step> banned = ConcurrentHashMap.newKeySet();
+    /** Levers that opened nothing; shared with the plans (PlanSettings.deadLevers) as {@link #banned} is. */
+    private final Set<Lever> levers = ConcurrentHashMap.newKeySet();
     private int noProgress, margin = PlanSettings.AREA_MARGIN, onlyWayTries = -1;
 
     public Set<Step> banned() {
         return banned;
+    }
+
+    public Set<Lever> leversBanned() {
+        return levers;
+    }
+
+    /** A lever flipped that left its door shut: no plan leads to it again in this goto. */
+    public void banLever(Lever l) {
+        levers.add(l);
     }
 
     /** How far around player and goal the planner should look now. */
@@ -61,15 +83,17 @@ public final class DeadEnds {
      * way, and it gets {@link #ONLY_WAY_TRIES} more searches;</li>
      * <li>a plan that stopped short of a pit it couldn't get out of (Planner.heldBack) is played, and the pit's way
      * out banned.</li>
+     * <li>a plan to a lever (Plan.Status.LEVER) is played, even with no ticks: the lever is flipped at its end.</li>
      * </ul>
      */
     public boolean retry(Plan plan) {
+        if (plan.status() == Plan.Status.LEVER) return false;
         // a plan held back from a pit (Planner.heldBack) is played; its way out is banned, so the next plan goes
         // round, unless the bans were lifted before: then the pit is the only way, and the next plan goes in
         if (plan.ticks() > 0 && plan.stuckOn() != null && onlyWayTries < 0 && banned.size() < MAX) banned.add(plan.stuckOn());
         if (plan.ticks() > 0 || plan.complete()) return false;
-        String st = plan.status();
-        if (st.startsWith("no route: nothing connects")) {
+        Plan.Status st = plan.status();
+        if (st.nothingConnects()) {
             if (margin < MAX_MARGIN) {
                 margin += GROW;
                 return true;
@@ -79,8 +103,8 @@ public final class DeadEnds {
             onlyWayTries = 0;
             return true;
         }
-        boolean outOfTime = st.startsWith("no progress");
-        if (!outOfTime && !st.startsWith("no route found")) return false;
+        boolean outOfTime = st == Plan.Status.NO_PROGRESS;
+        if (!outOfTime && st != Plan.Status.NO_ROUTE_FOUND) return false;
         if (outOfTime && ++noProgress == 1 && banned.isEmpty()) return true;
         if (onlyWayTries >= 0) return ++onlyWayTries <= ONLY_WAY_TRIES;
         if (plan.stuckOn() == null || banned.size() >= MAX) return false;

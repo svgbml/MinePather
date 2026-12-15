@@ -54,7 +54,7 @@ class BarriersTest {
     void anAreaTheServerKeepsYouOutOfIsLearnedAndWalkedRound() {
         World w = ground(), pw = ground();
         PlayerSim start = new PlayerSim(w, 0.5, 1, 0.5, 0);
-        Goal g = new Goal(25, 1, 0);
+        Goal.Block g = new Goal.Block(25, 1, 0);
         PlanSettings ps = new PlanSettings();
         ps.timeBudgetMs = 2000;
         ps.cpuTimeBudget = true;
@@ -63,5 +63,23 @@ class BarriersTest {
         System.out.println(r);
         assertTrue(r.reached(), r.toString());
         assertTrue(r.path().stream().anyMatch(q -> Math.abs(q[2]) > 8), "went round the end");
+    }
+
+    /** Two sets of walls of the same size in other places must not share a key: a guide map made for one isn't for the other. */
+    @Test
+    void sameSizeDifferentWallsDifferentKey() {
+        List<double[]> plan = List.of(new double[]{4.5, 1, 0.5}, new double[]{5.2, 1, 0.5}, new double[]{6.0, 1, 0.5});
+        Barriers a = new Barriers(), b = new Barriers();
+        a.miss(plan, 0, 4.6, 1, 0.5);
+        a.miss(plan, 0, 4.6, 1, 0.5);
+        List<double[]> other = List.of(new double[]{4.5, 1, 10.5}, new double[]{5.2, 1, 10.5}, new double[]{6.0, 1, 10.5});
+        b.miss(other, 0, 4.6, 1, 10.5);
+        b.miss(other, 0, 4.6, 1, 10.5);
+        assertTrue(a.has(5, 1, 0) && b.has(5, 1, 10));
+        World wa = ground(), wb = ground();
+        wa.contentKey = wb.contentKey = 7;
+        a.apply(wa);
+        b.apply(wb);
+        assertNotEquals(wa.contentKey, wb.contentKey);
     }
 }

@@ -63,8 +63,62 @@ public final class PlanSettings {
     public boolean allowHeadHitters = true;
     /** Jumps that need the keys changed in the air: steering round a corner or a wall (neos among them). */
     public boolean allowAirTurns = true;
+    /**
+     * Kinds of jump a route may make (MinePather+'s #toggle longjumps, momentum, diagonals, upjumps, tdhh, slime,
+     * ladderjumps, waterjumps and thinlandings; see {@link JumpFilter}): gaps of 4 blocks or more, such gaps right after a
+     * landing with no run-up, jumps with an offset to the side, jumps up onto a higher block, trapdoor headhitters,
+     * bounces off slime, jumps from or onto a ladder or vine, jumps into water, and landings on a fence, wall or pane.
+     * All on by default.
+     */
+    public boolean allowLongJumps = true, allowMomentum = true, allowDiagonals = true, allowUpJumps = true,
+            allowTrapdoorHeadHitters = true, allowSlime = true, allowLadderJumps = true, allowWaterJumps = true,
+            allowThinLandings = true;
     /** Stay away from lava, fire, cactus, magma and similar blocks. */
     public boolean avoidHazards = true;
+    /**
+     * Keep away from hostile mobs (MinePather+'s #toggle mobs): they don't block, but each move of the plan that comes
+     * within {@link Planner#MOB_RANGE} blocks of one in {@link #mobs} costs {@link Planner#MOB_COST} ticks more. Mobs
+     * move every tick, so this is a cost, not a wall.
+     */
+    public boolean avoidMobs = false;
+    /**
+     * Jump over fences (MinePather+'s #toggle fencejump, off by default): a jump beside a fence, wall or fence gate goes
+     * 0.05 faster up, as with the Jump Over Fences mod. The mod puts this in MoveRules.current (fenceJump), which the
+     * physics reads; this is the switch the settings keep.
+     */
+    public boolean fenceJump = false;
+    /**
+     * Blocks a route keeps out of besides the hazards (MinePather+'s #toggle portals, powdersnow, cobwebs, water,
+     * traps, sculk and crops; see {@link Avoid}): portals, powder snow (unless in leather boots), cobwebs, water,
+     * tripwire and non-weighted pressure plates, sculk sensors and shriekers, turtle eggs and falls onto farmland.
+     * Portals and powder snow on by default; the rest off, so routes stay as they were.
+     */
+    public boolean avoidPortals = true, avoidPowderSnow = true, avoidCobwebs = false, avoidWater = false,
+            avoidTraps = false, avoidSculk = false, avoidCrops = false;
+    /**
+     * Sneak along edges a fall from would hurt more than allowed (MinePather+'s #toggle careful, in survival): a move
+     * that doesn't jump sneaks on each tick it starts on the ground beside such a drop (Planner.deadlyEdge), so sneaking
+     * keeps the player on the edge where the keys or the server's lag would have taken them off it. Slower, but a
+     * jump is never sneaked. Nothing changes with {@link #ignoreFallDamage}.
+     */
+    public boolean careful = false;
+    /**
+     * Where nothing connects to the goal but through a closed iron door or trapdoor, plan to the lever beside it
+     * (MinePather+'s #toggle levers, see {@link Levers}): the plan ends there with Plan.Status.LEVER, and the driver
+     * flips the lever and plans again. Off, an iron door is a wall.
+     */
+    public boolean useLevers = false;
+    /**
+     * Moves and acts that use what is in the hotbar (MinePather+'s #toggle eat, drink, windcharge, riptide, bucket and
+     * pearls; see {@link ItemAct}): eat at 6 food on safe ground, drink a jump boost or speed potion the route needs,
+     * throw a wind charge at the feet, launch with a riptide trident, land a drop in placed water, throw an ender pearl.
+     * All off here: the client turns them on, and only MinePather+ fills the hotbar, so the public edition plans none.
+     */
+    public boolean eat = false, drink = false, windCharges = false, riptide = false, bucket = false, pearls = false;
+    /** Levers this goto found open nothing (shared, not copied: see {@link DeadEnds#leversBanned}). */
+    public java.util.Set<DeadEnds.Lever> deadLevers = java.util.Set.of();
+    /** Where the hostile mobs were when the world was copied, {x, y, z} of their feet each; copied by {@link #copy}. */
+    public java.util.List<double[]> mobs = java.util.List.of();
     /**
      * How hard the route may be, 0 to {@link #MAX_DIFFICULTY}. At the top every route is judged by time alone, so the
      * fastest wins however tight its jumps. Lower, each hard jump costs extra ticks (see {@link Hardness}): a route
@@ -96,6 +150,12 @@ public final class PlanSettings {
      * run side by side each get the same amount of search; the game counts real time, which is what the player waits.
      */
     public boolean cpuTimeBudget = false;
+    /**
+     * Cores the search simulates a node's moves on (see Planner); 1 runs it all on the planning thread. The course and
+     * the lab keep 1, and so does {@link #cpuTimeBudget}, which counts only the planning thread. The plan is the same
+     * for any count.
+     */
+    public int threads = 1;
     /** A* weight: 1 = optimal but slow, higher = faster and a bit less optimal. */
     public double heuristicWeight = 2.0;
     /** Guide steps this goto found it can't make (shared, not copied: see {@link DeadEnds}). */
@@ -112,6 +172,11 @@ public final class PlanSettings {
      * make the guide map cheaper along them (see GuideMap.applicable).
      */
     public io.github.svgbml.minepather.core.memory.RouteMemory memory;
+    /**
+     * Where the searches note every move they simulate, with its features and whether it ended on the plan's path
+     * (shared, not copied), or null: the lab's {@code course run --dump-moves}, for training the move order.
+     */
+    public MoveLog moveLog;
 
     public PlanSettings copy() {
         PlanSettings s = new PlanSettings();
@@ -124,25 +189,64 @@ public final class PlanSettings {
         s.allowNeos = allowNeos;
         s.allowHeadHitters = allowHeadHitters;
         s.allowAirTurns = allowAirTurns;
+        s.allowLongJumps = allowLongJumps;
+        s.allowMomentum = allowMomentum;
+        s.allowDiagonals = allowDiagonals;
+        s.allowUpJumps = allowUpJumps;
+        s.allowTrapdoorHeadHitters = allowTrapdoorHeadHitters;
+        s.allowSlime = allowSlime;
+        s.allowLadderJumps = allowLadderJumps;
+        s.allowWaterJumps = allowWaterJumps;
+        s.allowThinLandings = allowThinLandings;
         s.barriers = barriers;
         s.avoidHazards = avoidHazards;
+        s.avoidMobs = avoidMobs;
+        s.avoidPortals = avoidPortals;
+        s.avoidPowderSnow = avoidPowderSnow;
+        s.avoidCobwebs = avoidCobwebs;
+        s.avoidWater = avoidWater;
+        s.avoidTraps = avoidTraps;
+        s.avoidSculk = avoidSculk;
+        s.avoidCrops = avoidCrops;
+        s.careful = careful;
+        s.useLevers = useLevers;
+        s.deadLevers = deadLevers;
+        s.eat = eat;
+        s.drink = drink;
+        s.windCharges = windCharges;
+        s.riptide = riptide;
+        s.bucket = bucket;
+        s.pearls = pearls;
+        s.fenceJump = fenceJump;
+        s.mobs = mobs.stream().map(double[]::clone).toList();
         s.allowSprint = allowSprint;
         s.stopAtGoal = stopAtGoal;
         s.difficulty = difficulty;
         s.timeBudgetMs = timeBudgetMs;
         s.cpuTimeBudget = cpuTimeBudget;
+        s.threads = threads;
         s.heuristicWeight = heuristicWeight;
         s.deadEnds = deadEnds;
         s.guides = guides;
         s.coarse = coarse;
         s.memory = memory;
+        s.moveLog = moveLog;
         return s;
     }
 
     /** Highest drop (in blocks) that stays within the damage rules, ignoring soft landings. */
     public double maxSafeDrop(int health) {
+        return maxSafeDrop(health, 1.0F);
+    }
+
+    /**
+     * The same for a player whose fall damage is multiplied by {@code reduction} (PlayerSim.fallReduction: Feather
+     * Falling and Protection). With no damage allowed (the default) it stays 3: no armour makes a fall do less than none.
+     */
+    public double maxSafeDrop(int health, float reduction) {
         if (ignoreFallDamage) return 1000;
         int allowed = Math.min(maxFallDamagePerJump, Math.max(0, health - minHealth));
-        return 3.0 + allowed; // damage = ceil(fall - 3)
+        // damage = ceil(fall - 3), times the reduction
+        return 3.0 + Math.floor(allowed / (double) reduction + 1e-6);
     }
 }

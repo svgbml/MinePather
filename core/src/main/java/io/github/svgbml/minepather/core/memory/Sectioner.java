@@ -65,6 +65,22 @@ public final class Sectioner {
         return out;
     }
 
+    /**
+     * What a walk stopped by the user keeps: the sections of each route of {@link #routes}. A teleport ended every
+     * route before the last, so those keep all their sections; the last drops its last section, the one the player
+     * was in. Routes left with no sections are left out.
+     */
+    public List<List<Section>> stoppedRoutes(List<Step> walk, LocalDate walked) {
+        List<List<Step>> routes = routes(walk);
+        List<List<Section>> out = new ArrayList<>();
+        for (int r = 0; r < routes.size(); r++) {
+            List<Section> s = sections(routes.get(r), walked);
+            if (r == routes.size() - 1) s = s.isEmpty() ? s : new ArrayList<>(s.subList(0, s.size() - 1));
+            if (!s.isEmpty()) out.add(s);
+        }
+        return out;
+    }
+
     /** The sections of one route, numbered per kind in walking order. */
     public List<Section> sections(List<Step> route, LocalDate walked) {
         // one entry per block, not per tick; the ticks say which block was stood on most

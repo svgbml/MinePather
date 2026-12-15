@@ -33,3 +33,13 @@ test {
 		exceptionFormat 'full'
 	}
 }
+
+// a bench main from the test sources: ./gradlew -p core bench -Pbench=physics.TickBench -PbenchArgs="200000 5"
+tasks.register('bench', JavaExec) {
+	description = 'Runs a bench from the test sources: -Pbench=<package.Class> (under io.github.svgbml.minepather.core), -PbenchArgs="..."'
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'io.github.svgbml.minepather.core.' + (findProperty('bench') ?: 'physics.TickBench')
+	args = (findProperty('benchArgs') ?: '').toString().split(' ').findAll { !it.isEmpty() }
+	// a fixed heap, so the memory columns compare between runs
+	maxHeapSize = '4g'
+}

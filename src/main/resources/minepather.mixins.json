@@ -5,8 +5,24 @@
 	"compatibilityLevel": "JAVA_${java_release}",
 	"client": [
 		"CommandSuggestionsMixin",
+		"MouseHandlerMixin",
 		"GlowingMixin",
-		"EntityRenderDistanceMixin"${extra_mixins}
+		"EntityRenderDistanceMixin",
+		"ZoomFovMixin",
+		"EntityTurnMixin",
+		"FreecamPlayerMixin",
+		"FreecamHandMixin",
+		"FreecamBodyMixin",
+		"FreecamHudMixin",
+		"FreecamClickMixin",
+		"FreecamKeysMixin",
+		"FlythroughMixin",
+		"CameraAccessor",
+		"TimePacketMixin",
+		"ChunkSetBlockMixin",
+		"BossOverlayAccessor",
+		"ChatReceiveMixin",
+		"FenceJumpMixin"${extra_mixins}
 	],
 	"injectors": {
 		"defaultRequire": 1

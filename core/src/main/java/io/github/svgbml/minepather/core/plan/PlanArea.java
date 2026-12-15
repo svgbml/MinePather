@@ -46,10 +46,10 @@ public final class PlanArea {
      * walks into the hill. The bounds handed to the search then reach that top too (the box's own top, 16 above
      * player and goal, kept the rough map from every way over a higher ridge).
      */
-    public static int[] preview(int px, int py, int pz, List<Goal> legs) {
+    public static int[] preview(int px, int py, int pz, List<Goal.Block> legs) {
         int m = PREVIEW_MARGIN, r = PREVIEW_REACH + PREVIEW_MARGIN / 2, h = PlanSettings.HEIGHT;
         int x1 = px, y1 = py, z1 = pz, x2 = px, y2 = py, z2 = pz;
-        for (Goal l : legs) {
+        for (Goal.Block l : legs) {
             if (Math.abs(l.x() - px) > PREVIEW_REACH || Math.abs(l.z() - pz) > PREVIEW_REACH || Math.abs(l.y() - py) > h) return null;
             x1 = Math.min(x1, l.x());
             y1 = Math.min(y1, l.y());
@@ -63,7 +63,7 @@ public final class PlanArea {
     }
 
     /** The box around player and goal with margin m, at most RADIUS from the player, clipped to the map bounds mb. */
-    public static int[] around(int[] mb, PlayerSim p, Goal g, int m) {
+    public static int[] around(int[] mb, PlayerSim p, Goal.Block g, int m) {
         int px = (int) Math.floor(p.x), py = (int) Math.floor(p.y), pz = (int) Math.floor(p.z);
         return new int[]{
                 Math.max(Math.max(Math.min(px, g.x()) - m, PlanSettings.boxLo(px, g.x(), m)), mb[0]),
@@ -80,14 +80,14 @@ public final class PlanArea {
      * way and the margin grew (see DeadEnds). Otherwise the box around player and goal holds the way, as it always
      * has. A rough map built before for the same goal is used either way (see GuideCache.coarse).
      */
-    public static boolean needsCoarse(int[] mb, PlayerSim p, Goal g, int m) {
+    public static boolean needsCoarse(int[] mb, PlayerSim p, Goal.Block g, int m) {
         if (m > PlanSettings.AREA_MARGIN) return true;
         int[] a = around(mb, p, g, m);
         return g.x() < a[0] || g.x() > a[3] || g.z() < a[2] || g.z() > a[5] || g.y() < a[1] || g.y() > a[4];
     }
 
     /** The area the rough map covers for a player at p: {@link #COARSE_RADIUS} around, clipped to the map bounds mb. */
-    public static int[] coarseRegion(int[] mb, PlayerSim p, Goal g) {
+    public static int[] coarseRegion(int[] mb, PlayerSim p, Goal.Block g) {
         int px = (int) Math.floor(p.x), py = (int) Math.floor(p.y), pz = (int) Math.floor(p.z);
         return new int[]{Math.max(px - COARSE_RADIUS, mb[0]), Math.max(Math.min(py, g.y()) - COARSE_HEIGHT, mb[1]),
                 Math.max(pz - COARSE_RADIUS, mb[2]), Math.min(px + COARSE_RADIUS, mb[3]),
@@ -100,7 +100,7 @@ public final class PlanArea {
      * has no route from here, and joined with it when the rough route doesn't reach a goal inside the rough map.
      * Clipped to the map bounds mb.
      */
-    public static int[] box(int[] mb, PlayerSim p, Goal g, int m, CoarseMap c) {
+    public static int[] box(int[] mb, PlayerSim p, Goal.Block g, int m, CoarseMap c) {
         if (c == null) return around(mb, p, g, m);
         List<double[]> route = c.route(p, ROUTE_SPAN);
         if (route.isEmpty()) return around(mb, p, g, m);

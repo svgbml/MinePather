@@ -3,10 +3,13 @@ package io.github.svgbml.minepather.core.lab;
 import com.google.gson.GsonBuilder;
 import io.github.svgbml.minepather.core.io.MapFile;
 import io.github.svgbml.minepather.core.physics.Box;
+import io.github.svgbml.minepather.core.physics.Hotbar;
 import io.github.svgbml.minepather.core.physics.Inputs;
 import io.github.svgbml.minepather.core.physics.PlayerSim;
 import io.github.svgbml.minepather.core.plan.DeadEnds;
 import io.github.svgbml.minepather.core.plan.Goal;
+import io.github.svgbml.minepather.core.plan.ItemAct;
+import io.github.svgbml.minepather.core.plan.MoveLog;
 import io.github.svgbml.minepather.core.plan.Plan;
 import io.github.svgbml.minepather.core.plan.PlanSettings;
 import io.github.svgbml.minepather.core.plan.Planner;
@@ -29,11 +32,16 @@ import java.util.function.Consumer;
  * <pre>
  * gradlew :core:run --args="course write maps"        writes jump-course.json, -stations.json, .mcfunction
  * gradlew :core:run --args="course run [name filter]" plans every station and replays the plan
+ * gradlew :core:run --args="course import gap3.json"  copies a station built with #station into maps/stations
  * </pre>
+ * {@code course run} and {@code course check} also run the stations in maps/stations and any {@code --extra <folder>},
+ * each in a lane past the built-in ones (see {@link #addFromFile}).
  */
 public final class JumpCourse {
     static final int Y = 64;       // feet height on the run-up; run-up blocks sit at Y - 1
-    static final int LANE = 10;    // blocks between stations along x
+    static final int LANE = 10;
+    /** A boat's size (EntityType.BOAT). */
+    static final double BOAT_W = 1.375, BOAT_H = 0.5625;    // blocks between stations along x
 
     /** One station. Coordinates are absolute. */
     public static final class Station {
@@ -43,11 +51,24 @@ public final class JumpCourse {
         public int[] bounds;   // planning area: minX, minY, minZ, maxX, maxY, maxZ
         public boolean ignoreFall;
         public int maxFallDamage;
+        /** Fall damage counts here even though course attempts leave it out ({@link #IGNORE_FALL}): the station is about it. */
+        public boolean countFall;
+        /** What the player has besides where they stand ({@link PlayerSpec}, such as {@code food=6}); "" for nothing. */
+        public String player = "";
 
         transient World w;
         transient int ox;
 
         void set(int x, int y, int z, String spec) { w.set(ox + x, Y + y, z, spec); }
+
+        /** The station's player in world w at {@code at} (x, y, z, yaw), with what {@link #player} gives them. */
+        public PlayerSim playerAt(World w, double[] at, float yaw) {
+            return PlayerSpec.apply(new PlayerSim(w, at[0], at[1], at[2], yaw), player);
+        }
+
+        public PlayerSim playerAt(World w, double[] at) {
+            return playerAt(w, at, (float) at[3]);
+        }
 
         void fill(int x1, int y1, int z1, int x2, int y2, int z2, String spec) {
             w.fill(ox + x1, Y + y1, z1, ox + x2, Y + y2, z2, spec);
@@ -89,6 +110,10 @@ public final class JumpCourse {
         }
 
         transient List<MapFile.Command> commands;
+        transient List<double[]> boats;
+
+        /** A boat (1.375 by 0.5625, it blocks like a block: World.entityBoxes) standing at (x, y, z), local coordinates. */
+        void boat(double x, double y, double z) { boats.add(new double[]{ox + x, Y + y, z}); }
 
         /** Landing block spec at (x, y, z) and the goal on top of it. */
         void land(int x, int y, int z, String spec) {
@@ -108,6 +133,14 @@ public final class JumpCourse {
     final List<Station> stations = new ArrayList<>();
     /** The command blocks of stations with map triggers. */
     final List<MapFile.Command> commands = new ArrayList<>();
+    /** Where the stations' boats stand: x, y, z of the bottom's middle. */
+    final List<double[]> boats = new ArrayList<>();
+    /** Stations added from files, in order, so {@link #trials}' per-thread courses get them too. */
+    final List<StationFile> extras = new ArrayList<>();
+    /** Highest x of the last extra's lane. */
+    int extrasEnd;
+    /** Where {@code course run} always looks for station files, and {@code course import} puts them. */
+    static final Path STATIONS = Path.of("maps", "stations");
 
     void add(String section, String id, String name, String expected, String notes, Consumer<Station> build) {
         Station s = new Station();
@@ -118,6 +151,7 @@ public final class JumpCourse {
         s.notes = notes;
         s.w = world;
         s.commands = commands;
+        s.boats = boats;
         s.ox = stations.size() * LANE;
         build.accept(s);
         stations.add(s);
@@ -630,6 +664,169 @@ public final class JumpCourse {
                     s.goalOn(0, 2, 2);
                 });
 
+        // --- the player: what blocks can't give (see PlayerSpec)
+        add("player", "hungry-2b", "6 food (no sprinting), then a 2-block gap", "normal",
+                "At 6 food or less a sprint never starts; a walking jump clears two.", s -> {
+                    straight(4, 2, 0, 0, "stone").accept(s);
+                    s.player = "food=6";
+                });
+        add("player", "hungry-3b", "6 food (no sprinting), then a 3-block gap", "impossible",
+                "Control: a walking jump travels about 2.0 blocks and the gap needs 2.4.", s -> {
+                    straight(4, 3, 0, 0, "stone").accept(s);
+                    s.player = "food=6";
+                });
+        add("player", "fire-res-lava", "A minute of Fire Resistance, then 6 blocks of lava as the only way on", "normal",
+                "Fire Resistance stops lava hurting while it lasts; lava leaves 15 s of fire, which it has to outlast too.", s -> {
+                    s.runUp(4);
+                    s.fill(0, -2, 0, 0, -2, 5, "stone");
+                    s.fill(0, -1, 0, 0, -1, 5, "lava");
+                    s.land(0, -1, 6, "stone");
+                    s.player = "fire_resistance=1200";
+                });
+        add("player", "soul-speed-5b", "Soul Speed III: a 5-block soul sand run-up, then a 5-block gap one down", "hard",
+                "On soul sand Soul Speed III makes a sprint 0.453 blocks a tick (0.289 on stone), enough for a gap of five to a block lower; without it soul sand holds you to about 3.4.", s -> {
+                    s.runUp(5, "soul_sand", 0);
+                    s.land(0, -2, 5, "soul_sand");
+                    s.player = "soul_speed=3";
+                });
+        add("player", "armour-drop", "Feather Falling IV and 2 damage allowed: a 6-block drop as the only way down", "normal",
+                "Fall damage counts here: 3 bare, 3 * 0.52 = 1.56 with the boots (counted as 2), so only the boots make the drop safe.", s -> {
+                    s.runUp(3, "stone", 6);
+                    s.land(0, -1, 2, "stone");
+                    s.maxFallDamage = 2;
+                    s.countFall = true;
+                    s.player = "feather_falling=4";
+                });
+        add("bounce", "soft-landings", "2 damage allowed: a 9-block drop onto a bed as the only way down", "normal",
+                "Fall damage counts here: a bed halves the fall distance before the 3 safe blocks come off, ceil(8.4 / 2 - 3) = 2; bare ground would do 6.", s -> {
+                    s.runUp(3, "stone", 9);
+                    s.set(0, 0, 3, "red_bed[facing=south,part=head]");
+                    s.land(0, 0, 2, "red_bed[facing=south,part=foot]");
+                    s.maxFallDamage = 2;
+                    s.countFall = true;
+                });
+        add("climb", "bubble-lift", "Swim into a soul sand bubble column and ride it 10 up a glass tube, the only way", "normal",
+                "Each column block the body overlaps lifts it 0.06 a tick (0.555 once steady); the top one, open above, throws it about 1.5 over the water, onto the rim.", s -> {
+                    // flooded, so no water runs out in the game: a channel 2 high under a glass lid, into the tube's foot
+                    s.fill(-1, -1, -4, 1, 2, -1, "glass");
+                    s.fill(-1, -1, -1, 1, 9, 1, "glass");
+                    s.fill(0, -1, -3, 0, -1, -1, "stone");
+                    s.set(0, -1, 0, "soul_sand");
+                    s.fill(0, 0, -3, 0, 1, -1, "water");
+                    s.fill(0, 0, 0, 0, 9, 0, "bubble_column[drag=false]");
+                    s.start = new double[]{s.ox + 0.5, Y, -2.5, 0};
+                    s.land(0, 9, 2, "stone");
+                });
+        add("ceiling", "swim-vent", "Sprint-swim under water through a vent 1 high and 4 long, the only way", "normal",
+                "Only the swimming pose (0.6 high) fits the vent: a sprint started with the eyes under water swims, held level; past it, up and out onto the rim.", s -> {
+                    // flooded under a glass lid, so no water runs out in the game; open above the far end
+                    s.fill(-1, -1, -4, 1, 2, 12, "glass");
+                    s.fill(-1, 3, -4, 1, 3, 8, "glass");
+                    s.fill(0, 0, -3, 0, 2, 11, "water");
+                    s.fill(0, 1, 1, 0, 2, 4, "stone");
+                    s.start = new double[]{s.ox + 0.5, Y, -2.5, 0};
+                    s.land(0, 2, 12, "stone");
+                });
+        add("ceiling", "crawl-vent", "Crawling in a vent 1 high (swum into from the pool behind), 6 blocks of it to the goal", "normal",
+                "Only the swimming pose fits, and out of water it crawls at a walk's 0.3, 0.065 blocks a tick: about 90 ticks.", s -> {
+                    // the pool lies a block lower than the vent's floor, so in the game its water stays out of the vent
+                    s.fill(-1, -2, -4, 1, 1, 7, "glass");
+                    s.fill(0, -1, -3, 0, -1, -1, "water");
+                    s.fill(0, 0, -3, 0, 0, 6, "air");
+                    s.start = new double[]{s.ox + 0.5, Y, 0.5, 0};
+                    s.goalOn(0, -1, 6);
+                });
+        add("climb", "powder-climb", "Leather boots: climb a powder snow column 5 high onto a ledge as high, the only way up", "normal",
+                "In leather boots, jump held with powder snow at the feet sets vy to 0.2 as on a ladder (0.176 a tick up with powder snow's stuck factor), and the column's top is a floor.", s -> {
+                    s.runUp(3);
+                    s.set(0, -1, 0, "stone");
+                    s.fill(0, 0, 0, 0, 4, 0, "powder_snow");
+                    s.fill(-1, 0, 1, 1, 4, 3, "stone");
+                    s.goalOn(0, 4, 2);
+                    s.player = "leather_boots=1";
+                });
+        add("drop", "honey-slide", "No fall damage allowed: a 20-block drop down a shaft beside a honey wall, the only way down", "normal",
+                "Fall damage counts here: pressed against the honey the fall slides at 0.1274 a tick with no fall distance (HoneyBlock.doSlideMovement); the wall ends 3 over the floor.", s -> {
+                    s.runUp(3, "stone", 20);
+                    s.fill(0, 3, 1, 0, 19, 1, "honey_block");
+                    s.land(0, -1, 0, "stone");
+                    s.countFall = true;
+                });
+        add("entity", "boat-block", "A boat in a tunnel 1 wide and 2 high: go round by the other tunnel, 4 blocks over", "normal",
+                "A boat blocks like a block (Boat.canBeCollidedWith): 0.5625 high, it is no step and leaves 1.4375 under the roof, too low for the player's 1.8.", s -> {
+                    s.runUp(3);
+                    s.fill(-1, -1, -1, 5, -1, 10, "stone");
+                    s.fill(-1, 0, 0, 5, 1, 8, "stone");
+                    s.fill(-1, 2, 0, 5, 2, 8, "glass");
+                    s.fill(0, 0, 0, 0, 1, 8, "air");
+                    s.fill(4, 0, 0, 4, 1, 8, "air");
+                    s.boat(0.5, 0, 4.5);
+                    s.goalOn(0, -1, 10);
+                });
+        add("floor", "ice-6-1", "6-block gap, one down, after a packed-ice run-up", "hard",
+                "Past ice-5b: the block down gives the jump the ticks the sixth block needs.", s -> {
+                    s.runUp(10, "packed_ice", 0);
+                    s.land(0, -2, 6, "stone");
+                });
+        add("climb", "staircase-boost", "Up 12 stairs, each one up and one on, the goal on top", "normal",
+                "A jump on stairs keeps the sprint jump's boost: sprinting with jump every second tick climbs faster than walking up (StairBoostTest).", s -> {
+                    s.runUp(3);
+                    for (int i = 0; i < 12; i++) s.set(0, i, i, "stone_stairs[facing=south]");
+                    s.goalOn(0, 11, 11);
+                });
+
+        // --- items: moves and acts that use what the player holds (PlanSettings' item flags; MinePather+ in the game).
+        // At the end of the list, so no other station's number moves
+        add("items", "hungry-eats", "6 food and bread in the hotbar: eat, then sprint over a 3-block gap", "normal",
+                "hungry-3b with bread: a plan on safe ground at 6 food stops and eats (32 ticks), and the next one sprints.", s -> {
+                    straight(4, 3, 0, 0, "stone").accept(s);
+                    s.player = "food=6,hotbar=bread*4";
+                });
+        add("items", "drink-jump-boost", "A potion of strong leaping in the hotbar: drink, then onto a ledge 2 up", "normal",
+                "jump-boost-plate with the potion instead of the plate, and the ledge 2 up: jump boost II rises about 2.5.", s -> {
+                    s.runUp(4);
+                    s.fill(-1, 0, 1, 1, 1, 3, "stone");
+                    s.goalOn(0, 1, 2);
+                    s.player = "hotbar=potion:jump_boost:1:1800";
+                });
+        add("items", "wind-charge-ledge", "1.21: a wind charge thrown at the feet, then onto a ledge 5 up and 1 out", "normal",
+                "No jump climbs 5: stand, throw a wind charge straight down, and steer onto the ledge while the knock carries you up (6.1 blocks). Replayed with the throw's spread.", s -> {
+                    s.runUp(1);
+                    s.fill(-1, 0, 1, 1, 4, 3, "stone");
+                    s.goalOn(0, 4, 2);
+                    s.player = "mc=1.21.1,hotbar=wind_charge*4";
+                });
+        add("items", "riptide-gap", "Riptide III from a pool 1 deep: across a gap of 8 onto a ledge 2 up", "normal",
+                "No jump crosses 8 onto 2 up: in the water, hold a Riptide III trident 10 ticks and let go looking a little up. It carries 22 to 28 blocks, so the ledge runs 22 long and the goal is near its far end.", s -> {
+                    // a basin with its rim 1 up all round, so in the game the water stays in
+                    s.fill(-2, -1, -4, 2, 0, 0, "stone");
+                    s.fill(-1, 0, -3, 1, 0, -1, "water");
+                    s.fill(-2, 0, 9, 2, 1, 30, "stone");
+                    s.start = new double[]{s.ox + 0.5, Y, -1.5, 0};
+                    s.goalOn(0, 1, 26);
+                    s.player = "hotbar=trident:riptide:3";
+                });
+        add("items", "bucket-drop", "Fall damage counts: a 30-block drop onto stone, with a water bucket", "hard",
+                "Walk off and place water on the stone below in the last ticks before the landing (the eye within 5 of its top, 4.5 from 1.20.5); land in it, pick it up again, and walk on to the goal.", s -> {
+                    s.runUp(3);
+                    s.fill(-2, -31, 0, 2, -31, 8, "stone");
+                    s.goalOn(0, -31, 5);
+                    s.countFall = true;
+                    s.maxFallDamage = 0;
+                    s.player = "hotbar=water_bucket";
+                });
+        add("items", "pearl-island", "A pearl over 20 blocks of void to an island level with you", "hard",
+                "Nothing connects: stand still and throw an ender pearl onto the island (5 damage). Up to 1.21.1 the teleport goes to the pearl's place before the tick that hits, so the aim is a few blocks onto the island. Replayed with the throw's spread.", s -> {
+                    s.runUp(3);
+                    s.fill(-2, -1, 20, 2, -1, 26, "stone");
+                    s.goalOn(0, -1, 24);
+                    s.countFall = true;
+                    s.maxFallDamage = 5;
+                    s.player = "hotbar=ender_pearl*4";
+                });
+
+        world.entityBoxes(boats.stream().map(b -> new Box(b[0] - BOAT_W / 2, b[1], b[2] - BOAT_W / 2,
+                b[0] + BOAT_W / 2, b[1] + BOAT_H, b[2] + BOAT_W / 2)).toList());
         MapFile.addTriggers(world, commands);
         resolveConnections();
         for (Station s : stations) s.bounds = areaOf(s);
@@ -637,32 +834,130 @@ public final class JumpCourse {
     }
 
     /**
+     * Adds the station in a file: its blocks and command blocks move in x only, to a lane that starts {@link #LANE}
+     * past the end of the last one. Its id is {@code x-<name>}, its section {@code extra}.
+     */
+    public JumpCourse addFromFile(StationFile f) {
+        MapFile m = f.map();
+        int[] a = f.area(), mb = m.bounds();
+        int lo = Math.min(a[0], mb[0]), hi = Math.max(a[3], mb[3]);
+        int end = extras.isEmpty() ? (stations.size() - 1) * LANE + LANE / 2 : extrasEnd;
+        int dx = end + LANE - lo;
+        World src = m.toWorld();
+        for (Map.Entry<Long, BlockState> e : src.blocks().entrySet()) {
+            long k = e.getKey();
+            world.set(World.keyX(k) + dx, World.keyY(k), World.keyZ(k), e.getValue());
+        }
+        List<MapFile.Command> moved = new ArrayList<>();
+        if (m.commands != null)
+            for (MapFile.Command c : m.commands) moved.add(new MapFile.Command(c.x + dx, c.y, c.z, c.command, c.running));
+        commands.addAll(moved);
+        MapFile.addTriggers(world, moved);
+
+        Station s = new Station();
+        s.id = "x-" + f.name();
+        s.section = "extra";
+        s.name = f.name();
+        s.expected = "normal";
+        s.notes = "from a station file" + (f.mc() == null ? "" : ", built in " + f.mc());
+        double[] st = f.start();
+        s.start = new double[]{st[0] + dx, st[1], st[2], st.length > 3 ? st[3] : 0};
+        s.goal = new int[]{f.goal()[0] + dx, f.goal()[1], f.goal()[2]};
+        s.bounds = new int[]{a[0] + dx, a[1], a[2], a[3] + dx, a[4], a[5]};
+        s.maxFallDamage = f.maxFallDamage();
+        s.player = f.player();
+        s.w = world;
+        s.commands = commands;
+        s.ox = lo + dx;
+        stations.add(s);
+        extras.add(f);
+        extrasEnd = hi + dx;
+        return this;
+    }
+
+    /** Every {@code *.json} station file in a folder, by file name. */
+    static List<StationFile> readStations(Path dir) throws IOException {
+        List<Path> files;
+        try (java.util.stream.Stream<Path> list = Files.list(dir)) {
+            files = list.filter(p -> p.getFileName().toString().endsWith(".json")).sorted().toList();
+        }
+        List<StationFile> out = new ArrayList<>();
+        for (Path p : files) out.add(StationFile.read(p));
+        return out;
+    }
+
+    /**
      * Saves fence, pane and wall connections as explicit states. /setblock doesn't connect a block to the
      * ones placed before it, so without this the real-world build would differ from the map.
      */
     void resolveConnections() {
+        resolveConnections(world);
+    }
+
+    /** The same for any world (a {@link Build}'s). */
+    static void resolveConnections(World world) {
         Map<Long, BlockState> fixed = new java.util.HashMap<>();
         for (Map.Entry<Long, BlockState> e : world.blocks().entrySet()) {
             BlockState st = e.getValue();
             String n = st.name;
-            boolean fence = Blocks.isFence(n), pane = Blocks.isPane(n), wall = Blocks.isWall(n);
-            if (!(fence || pane || wall) || st.props.containsKey("north")) continue;
+            boolean wall = Blocks.isWall(n);
+            if (!(Blocks.isFence(n) || Blocks.isPane(n) || wall) || st.props.containsKey("north")) continue;
             int x = World.keyX(e.getKey()), y = World.keyY(e.getKey()), z = World.keyZ(e.getKey());
             Map<String, String> props = new java.util.LinkedHashMap<>(st.props);
             boolean[] on = new boolean[4];
             String[] dirs = {"north", "east", "south", "west"};
-            int[][] off = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
-            for (int i = 0; i < 4; i++) {
-                BlockState nb = world.get(x + off[i][0], y, z + off[i][1]);
-                if (nb == null) continue;
-                boolean full = Blocks.collision(world, x + off[i][0], y, z + off[i][1], nb, null).equals(Blocks.FULL);
-                on[i] = full || (fence ? Blocks.isFence(nb.name) : Blocks.isPane(nb.name) || Blocks.isWall(nb.name));
-                }
+            // as the physics connects it without the explicit states, so the build and the map agree
+            for (int i = 0; i < 4; i++) on[i] = Blocks.connects(world, x, y, z, st, dirs[i]);
             for (int i = 0; i < 4; i++) props.put(dirs[i], wall ? (on[i] ? "low" : "none") : String.valueOf(on[i]));
             if (wall) props.put("up", String.valueOf(!((on[0] && on[2] && !on[1] && !on[3]) || (on[1] && on[3] && !on[0] && !on[2]))));
             fixed.put(e.getKey(), new BlockState(n, props, null));
         }
         fixed.forEach((k, st) -> world.set(World.keyX(k), World.keyY(k), World.keyZ(k), st));
+    }
+
+    /** The built-in course, built once for {@link #station}. */
+    private static JumpCourse builtIn;
+
+    private static synchronized JumpCourse builtIn() {
+        if (builtIn == null) builtIn = new JumpCourse().build();
+        return builtIn;
+    }
+
+    /**
+     * One built-in station as a {@link Build}, by its id without the number ({@code 4b}, {@code neo-1}): the blocks of
+     * its lane relative to its start's block (the feet block of its start).
+     *
+     * @throws IllegalArgumentException for an unknown name, or a station with command blocks, boats or a player spec
+     *                                  (what blocks alone can't give)
+     */
+    public static Build station(String name) {
+        JumpCourse c = builtIn();
+        for (Station s : c.stations) {
+            if (!s.id.substring(s.id.indexOf('-') + 1).equals(name)) continue;
+            int lo = s.ox - LANE / 2, hi = s.ox + LANE / 2;
+            boolean commands = c.commands.stream().anyMatch(m -> m.x >= lo && m.x < hi);
+            boolean boats = c.boats.stream().anyMatch(b -> b[0] >= lo && b[0] < hi);
+            if (commands || boats || !s.player.isEmpty())
+                throw new IllegalArgumentException("station " + name + " needs more than blocks: "
+                        + (commands ? "command blocks" : boats ? "a boat" : "player " + s.player));
+            int ox = (int) Math.floor(s.start[0]), oy = (int) Math.floor(s.start[1]), oz = (int) Math.floor(s.start[2]);
+            List<Build.Block> blocks = new ArrayList<>();
+            for (Map.Entry<Long, BlockState> e : c.world.blocks().entrySet()) {
+                int x = World.keyX(e.getKey());
+                if (x < lo || x >= hi) continue;
+                blocks.add(new Build.Block(x - ox, World.keyY(e.getKey()) - oy, World.keyZ(e.getKey()) - oz, e.getValue()));
+            }
+            blocks.sort(java.util.Comparator.comparingInt(Build.Block::y).thenComparingInt(Build.Block::z).thenComparingInt(Build.Block::x));
+            double[] start = {s.start[0] - ox, s.start[1] - oy, s.start[2] - oz, s.start.length > 3 ? s.start[3] : 0};
+            return new Build(List.copyOf(blocks), start, new int[]{s.goal[0] - ox, s.goal[1] - oy, s.goal[2] - oz});
+        }
+        throw new IllegalArgumentException("no station " + name);
+    }
+
+    /** The built-in station of that name (without its number), or null: for its section and how hard it is. */
+    static Station info(String name) {
+        for (Station s : builtIn().stations) if (s.id.substring(s.id.indexOf('-') + 1).equals(name)) return s;
+        return null;
     }
 
     /** The blocks of one lane, plus room around them. */
@@ -691,30 +986,25 @@ public final class JumpCourse {
                 new GsonBuilder().setPrettyPrinting().create().toJson(stations));
 
         // build it in a real world: full blocks first, so attached blocks (ladders, vines, lanterns) have support
-        List<String> full = new ArrayList<>(), rest = new ArrayList<>();
-        for (Map.Entry<Long, BlockState> e : world.blocks().entrySet()) {
-            long k = e.getKey();
-            String cmd = String.format(Locale.ROOT, "setblock %d %d %d %s", World.keyX(k), World.keyY(k), World.keyZ(k),
-                    mc(e.getValue()));
+        List<String> blocks = Build.setblocks(world, k -> {
             for (MapFile.Command c : commands)
                 if (World.key(c.x, c.y, c.z) == k)
-                    cmd += "{Command:\"" + c.command.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" + (c.running ? ",auto:1b" : "") + "}";
-            (Blocks.collision(world, World.keyX(k), World.keyY(k), World.keyZ(k), e.getValue(), null).equals(Blocks.FULL)
-                    ? full : rest).add(cmd);
-        }
+                    return "{Command:\"" + c.command.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" + (c.running ? ",auto:1b" : "") + "}";
+            return "";
+        });
         List<String> lines = new ArrayList<>();
         lines.add("# MinePather jump course: " + stations.size() + " stations. Station list: jump-course-stations.json");
-        lines.addAll(full);
-        lines.addAll(rest);
+        // what a station's player needs that blocks can't give (food, enchantments): set it by hand before the jump
+        for (Station s : stations) if (!s.player.isEmpty()) lines.add("# " + s.id + ": player " + s.player);
+        lines.addAll(blocks);
+        // a boat is an entity, not a block: from 1.21.2 it is minecraft:oak_boat
+        for (double[] boat : boats)
+            lines.add(String.format(Locale.ROOT, "summon minecraft:boat %s %s %s", num(boat[0]), num(boat[1]), num(boat[2])));
         Files.write(dir.resolve("jump_course.mcfunction"), lines);
     }
 
-    private static String mc(BlockState st) {
-        if (st.props.isEmpty()) return "minecraft:" + st.name;
-        StringBuilder sb = new StringBuilder("minecraft:" + st.name + "[");
-        st.props.forEach((k, v) -> sb.append(k).append('=').append(v).append(','));
-        sb.setLength(sb.length() - 1);
-        return sb.append(']').toString();
+    private static String num(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
     }
 
     /** Plans every station (matching the filter) and replays the plan in the physics. */
@@ -724,17 +1014,22 @@ public final class JumpCourse {
         for (Station s : stations) {
             if (filter != null && !s.id.contains(filter) && !s.section.equals(filter)) continue;
             tried++;
-            PlayerSim p = new PlayerSim(world, s.start[0], s.start[1], s.start[2], (float) s.start[3]);
+            PlayerSim p = s.playerAt(world, s.start);
             Attempt a = attempt(world, s, p, budgetMs);
             if (a.ok) solved++;
             System.out.printf("%-22s %-10s %-11s %s%n", s.id, s.expected, a.ok ? "solved" : "not solved",
                     a.ok ? a.ticks + " ticks, " + a.fallDamage + " fall damage"
-                            : a.plan.status() + ", " + a.plan.nodesExpanded() + " nodes");
+                            : a.plan.text() + ", " + a.plan.nodesExpanded() + " nodes");
         }
         System.out.printf("%d of %d stations solved%n", solved, tried);
     }
 
-    record Attempt(boolean ok, Plan plan, int fallDamage, int ticks) {}
+    /**
+     * One attempt: made or not, its last plan, and for {@code maps run --failed}: the last guide step a plan was stuck
+     * on ({@link Plan#stuckOn}, or null) and the spot nearest the goal it stood (or swam, or climbed) on,
+     * {x, y, z, yaw, distance to the goal} (null if it never stood).
+     */
+    record Attempt(boolean ok, Plan plan, int fallDamage, int ticks, DeadEnds.Step stuckOn, double[] closest) {}
 
     /** Course attempts ignore fall damage: they test whether the jump is made, not what it costs. */
     static final boolean IGNORE_FALL = true;
@@ -748,16 +1043,24 @@ public final class JumpCourse {
      * "no progress" plan look again the way DeadEnds says.
      */
     static Attempt attempt(World world, Station s, PlayerSim p, long budgetMs) {
-        PlanSettings ps = new PlanSettings();
-        ps.ignoreFallDamage = s.ignoreFall || IGNORE_FALL;
-        ps.maxFallDamagePerJump = s.maxFallDamage;
-        ps.timeBudgetMs = budgetMs;
-        ps.cpuTimeBudget = true; // the same search however many runs share the computer
+        return attempt(world, s, p, budgetMs, null);
+    }
+
+    /** The same, its searches noting their moves in {@code moves} (PlanSettings.moveLog) unless that is null. */
+    static Attempt attempt(World world, Station s, PlayerSim p, long budgetMs, MoveLog moves) {
+        PlanSettings ps = settings(s, budgetMs);
+        ps.moveLog = moves;
         DeadEnds dead = new DeadEnds();
         ps.deadEnds = dead.banned();
-        Goal g = new Goal(s.goal[0], s.goal[1], s.goal[2]);
+        Goal g = new Goal.Block(s.goal[0], s.goal[1], s.goal[2]);
         PlayerSim replay = p.copy();
+        // a throw scatters as in the game (Projectile.getMovementToShoot from 1.19: triangle(0, 0.0172275) per axis),
+        // drawn from the start spot, so a trial is the same each run; plans aim without it
+        java.util.Random spread = new java.util.Random(Double.doubleToLongBits(p.x) * 31 + Double.doubleToLongBits(p.z));
+        replay.throwSpread = new double[]{triangle(spread), triangle(spread), triangle(spread)};
         Plan plan = null;
+        DeadEnds.Step stuck = null;
+        double[] closest = nearer(replay, s.goal, null);
         int ticks = 0;
         long budget = budgetMs;
         for (int round = 0; round < ROUNDS; round++) {
@@ -766,34 +1069,89 @@ public final class JumpCourse {
             if (budget > 0) rs.timeBudgetMs = budget;
             budget = 0;
             plan = new Planner(world, s.bounds, g, rs, 20).plan(replay.copy());
+            if (plan.stuckOn() != null) stuck = plan.stuckOn();
             if (dead.retry(plan)) {
                 round--;
                 continue;
             }
-            for (Inputs in : plan.inputs()) replay.tick(in);
+            for (Inputs in : plan.inputs()) {
+                replay.tick(in);
+                closest = nearer(replay, s.goal, closest);
+            }
             ticks += plan.ticks();
+            if (plan.item() != null) {
+                // like the driver: do the item act, then plan again from what it gave; an act that does nothing ends
+                // the attempt
+                int failed = replay.failedUses;
+                ItemAct.play(replay, plan.item(), replay.throwSpread);
+                ticks += plan.item().inputs().size();
+                if (replay.failedUses > failed) break;
+                continue; // budget 0: stop, then plan with the full budget
+            }
             if (plan.complete() || plan.ticks() == 0 || g.reached(replay)) break;
             // in the air the plan stops for good, unless a teleport put you there: the mod plans on from where it lands you
-            if (!replay.onGround && !replay.inWater && !plan.status().equals("teleported")) break;
+            if (!replay.onGround && !replay.inWater && plan.status() != Plan.Status.TELEPORTED) break;
             budget = ps.aheadBudget(plan.ticks());
         }
         boolean ok = g.reached(replay) && (ps.ignoreFallDamage || replay.totalFallDamage <= s.maxFallDamage);
-        return new Attempt(ok, plan, replay.totalFallDamage, ticks);
+        return new Attempt(ok, plan, replay.totalFallDamage, ticks, stuck, closest);
+    }
+
+    /** A draw of RandomSource.triangle(0, WindCharge.SPREAD): the difference of two uniforms, scaled. */
+    private static double triangle(java.util.Random r) {
+        return io.github.svgbml.minepather.core.physics.WindCharge.SPREAD * (r.nextDouble() - r.nextDouble());
+    }
+
+    /** The planner settings an attempt at station s uses. */
+    static PlanSettings settings(Station s, long budgetMs) {
+        PlanSettings ps = new PlanSettings();
+        ps.ignoreFallDamage = s.ignoreFall || IGNORE_FALL && !s.countFall;
+        ps.maxFallDamagePerJump = s.maxFallDamage;
+        ps.timeBudgetMs = budgetMs;
+        ps.cpuTimeBudget = true; // the same search however many runs share the computer
+        // the item moves and acts of what the station's player holds, as MinePather+ would with its toggles on
+        Hotbar h = PlayerSpec.hotbarOf(s.player);
+        ps.eat = h.slotOf(Hotbar.Kind.FOOD) >= 0;
+        ps.drink = h.slotOf(Hotbar.Kind.POTION) >= 0;
+        ps.windCharges = h.slotOf(Hotbar.Kind.WIND_CHARGE) >= 0;
+        ps.riptide = h.slotOf(Hotbar.Kind.TRIDENT) >= 0;
+        ps.bucket = h.slotOf(Hotbar.Kind.WATER_BUCKET) >= 0;
+        ps.pearls = h.slotOf(Hotbar.Kind.ENDER_PEARL) >= 0;
+        return ps;
+    }
+
+    /** Where p is when it stands (swims, climbs) nearer the goal block than {@code best}, {x, y, z, yaw, distance}; else best. */
+    private static double[] nearer(PlayerSim p, int[] goal, double[] best) {
+        if (!p.onGround && !p.inWater && !p.onClimbable()) return best;
+        double dx = p.x - goal[0] - 0.5, dy = p.y - goal[1], dz = p.z - goal[2] - 0.5;
+        double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        return best != null && best[4] <= d ? best : new double[]{p.x, p.y, p.z, p.yaw, d};
     }
 
     /**
      * Every station (matching the filter) {@code trials} times, each from a slightly different start spot, spread
      * over the processor's cores; prints the success rate per jump type, why attempts failed, and logs the table to
      * docs/LAB_LOG.md. With {@code earlyStop} a station that fails its first 20 attempts without one success stops there.
+     * With {@code moves} (course run --dump-moves) every search notes its moves there, labelled with the station's id,
+     * on one thread, and the run isn't logged.
      */
     void trials(String filter, long budgetMs, int trials, boolean earlyStop, int threads) throws InterruptedException {
+        trials(filter, budgetMs, trials, earlyStop, threads, null);
+    }
+
+    void trials(String filter, long budgetMs, int trials, boolean earlyStop, int threads, MoveLog moves) throws InterruptedException {
+        if (moves != null) threads = 1;
         List<Station> picked = stations.stream()
                 .filter(s -> filter == null || s.id.contains(filter) || s.section.equals(filter)).toList();
         int[] attempted = new int[picked.size()], made = new int[picked.size()];
         List<Map<String, Integer>> why = new ArrayList<>();
         for (int k = 0; k < picked.size(); k++) why.add(new java.util.TreeMap<>());
         // the world caches block shapes as it goes, so every thread gets its own copy of the course
-        ThreadLocal<World> worlds = ThreadLocal.withInitial(() -> new JumpCourse().build().world);
+        ThreadLocal<World> worlds = ThreadLocal.withInitial(() -> {
+            JumpCourse c = new JumpCourse().build();
+            extras.forEach(c::addFromFile);
+            return c.world;
+        });
         if (threads <= 0) threads = Math.max(1, Runtime.getRuntime().availableProcessors() / 2);
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
         // warm-up, not counted: the first searches run before Java has compiled the planner and get far fewer nodes
@@ -801,7 +1159,7 @@ public final class JumpCourse {
         long end = System.currentTimeMillis() + 8000;
         for (int k = 0; System.currentTimeMillis() < end; k = (k + 1) % picked.size()) {
             Station s = picked.get(k);
-            attempt(world, s, new PlayerSim(world, s.start[0], s.start[1], s.start[2], (float) s.start[3]), budgetMs);
+            attempt(world, s, s.playerAt(world, s.start), budgetMs);
         }
         System.out.printf("%d stations x %d attempts on %d threads...%n", picked.size(), trials, threads);
         long t0 = System.currentTimeMillis();
@@ -818,7 +1176,8 @@ public final class JumpCourse {
                     // the pool keeps what a task throws in a future nobody reads: catch it here, so it counts as failed
                     try {
                         World w = worlds.get();
-                        a = attempt(w, s, new PlayerSim(w, start[0], start[1], start[2], (float) start[3]), budgetMs);
+                        if (moves != null) moves.label(s.id);
+                        a = attempt(w, s, s.playerAt(w, start), budgetMs, moves);
                     } catch (RuntimeException | Error e) {
                         error = "threw " + e.getClass().getSimpleName();
                         synchronized (System.out) {
@@ -847,7 +1206,7 @@ public final class JumpCourse {
         Trials.report(String.format(Locale.ROOT, "jump course%s, %d attempts per jump%s, budget %d ms",
                 filter == null ? "" : " (" + filter + ")", trials,
                 earlyStop ? " (fewer when the first " + EARLY_STOP + " all failed)" : "", budgetMs)
-                + (IGNORE_FALL ? ", fall damage ignored" : ""), rows);
+                + (IGNORE_FALL ? ", fall damage ignored" : ""), rows, moves == null); // a dump is for the data, not logged
     }
 
     /** A station stops after this many attempts in a row without a success, with early stop on. */
@@ -855,25 +1214,165 @@ public final class JumpCourse {
 
     /** Short reason for a failed attempt: the last plan's status, without its numbers. */
     static String failure(Attempt a) {
-        String st = a.plan == null ? "no plan" : a.plan.status();
+        String st = a.plan == null ? "no plan" : a.plan.text();
         if (a.plan != null && a.plan.complete()) st = a.fallDamage > 0 ? "found, but fall damage" : "found, but missed in replay";
         return st.replaceAll(" ?\\(.*\\)", "").trim();
     }
 
     /**
-     * Planner-free check: tries sprinting straight at the goal, jumping at tick t (once or held), and letting go
-     * of forward at tick r. Proves a station possible in the physics; a miss proves nothing (turns aren't tried).
+     * A straight-line proof ({@link #reachable}): the act done first (null: none), then {jump tick, let-go tick, held,
+     * goal tick}; {@code launch} what launched the player first instead (null: nothing).
      */
-    static int[] reachable(World w, Station s) {
-        float yaw = (float) Math.toDegrees(Math.atan2(-(s.goal[0] + 0.5 - s.start[0]), s.goal[2] + 0.5 - s.start[2]));
-        Goal g = new Goal(s.goal[0], s.goal[1], s.goal[2]);
+    record Reach(ItemAct opener, int[] r, String launch) {
+        Reach(ItemAct opener, int[] r) {
+            this(opener, r, null);
+        }
+
+        /** Whether a launch came first. */
+        boolean launched() {
+            return launch != null;
+        }
+    }
+
+    /** The straight line's yaw at station s: from its start at its goal. */
+    private static float straightYaw(Station s) {
+        return (float) Math.toDegrees(Math.atan2(-(s.goal[0] + 0.5 - s.start[0]), s.goal[2] + 0.5 - s.start[2]));
+    }
+
+    /**
+     * The acts the straight-line check tries before it runs, in order: nothing (null), eating the first food, and
+     * drinking each potion of the station player's hotbar.
+     */
+    static List<ItemAct> openers(World w, Station s) {
+        PlayerSim p = s.playerAt(w, s.start, straightYaw(s));
+        List<ItemAct> out = new ArrayList<>();
+        out.add(null);
+        int food = p.hotbar.slotOf(Hotbar.Kind.FOOD);
+        if (food >= 0) out.add(new ItemAct(ItemAct.Kind.EAT, food, p.yaw, Float.NaN, p.hotbar.get(food).useTicks(), null));
+        for (int k = 0; k < Hotbar.SLOTS; k++) {
+            Hotbar.Stack st = p.hotbar.get(k);
+            if (st != null && st.kind() == Hotbar.Kind.POTION)
+                out.add(new ItemAct(ItemAct.Kind.DRINK, k, p.yaw, Float.NaN, st.useTicks(), null));
+        }
+        return out;
+    }
+
+    /** {@link #reachable(World, Station, ItemAct)} after each of the station's {@link #openers}, the first that works; null if none. */
+    static Reach reachable(World w, Station s) {
+        for (ItemAct a : openers(w, s)) {
+            int[] r = reachable(w, s, a);
+            if (r != null) return new Reach(a, r);
+        }
+        int[] r = reachableAfterLaunch(w, s);
+        if (r != null) return new Reach(null, r, "a wind charge");
+        r = reachableAfterPearl(w, s);
+        if (r != null) return new Reach(null, r, "an ender pearl");
+        for (int pitch = -10; pitch >= -80; pitch -= 5) {
+            r = reachableAfterRiptide(w, s, pitch);
+            if (r != null) return new Reach(null, r, "a riptide at pitch " + pitch);
+        }
+        return null;
+    }
+
+    /**
+     * The straight-line check after an ender pearl: the planner's throw (Planner.toPearl, with no spread), then the
+     * search as {@link #reachable(World, Station, ItemAct)} from where it lands you. Null without pearls, or if the
+     * planner throws none.
+     */
+    static int[] reachableAfterPearl(World w, Station s) {
+        PlayerSim p = s.playerAt(w, s.start, straightYaw(s));
+        if (p.hotbar.slotOf(Hotbar.Kind.ENDER_PEARL) < 0) return null;
+        Plan plan = new Planner(w, s.bounds, new Goal.Block(s.goal[0], s.goal[1], s.goal[2]), settings(s, 5000), 20).plan(p.copy());
+        if (plan.item() == null || plan.item().kind() != ItemAct.Kind.PEARL) return null;
+        PlayerSim q = p.copy();
+        for (Inputs in : plan.inputs()) q.tick(in);
+        ItemAct.play(q, plan.item(), null);
+        return straight(w, s, q);
+    }
+
+    /**
+     * The straight-line check after a riptide: aim at the goal at {@code pitch}, hold the use 10 ticks and let go;
+     * then the search as {@link #reachable(World, Station, ItemAct)}. Null without a riptide trident, or if it does
+     * nothing there (no water or rain).
+     */
+    static int[] reachableAfterRiptide(World w, Station s, float pitch) {
+        PlayerSim p = s.playerAt(w, s.start, straightYaw(s));
+        int slot = -1;
+        for (int k = 0; k < Hotbar.SLOTS; k++) {
+            Hotbar.Stack st = p.hotbar.get(k);
+            if (st != null && st.kind() == Hotbar.Kind.TRIDENT && st.riptide() > 0) slot = k;
+        }
+        if (slot < 0) return null;
+        PlayerSim q = p.copy();
+        q.tick(Inputs.none(p.yaw)); // in the water a tick before the use, as the game sees it
+        q.tick(Inputs.aim(slot, p.yaw, pitch));
+        for (int t = 0; t < 10; t++) q.tick(Inputs.use(slot, p.yaw, pitch));
+        q.tick(Inputs.aim(slot, p.yaw, pitch));
+        if (q.failedUses > p.failedUses || q.spinTicks == 0) return null;
+        return straight(w, s, q);
+    }
+
+    /**
+     * The straight-line check after a wind charge's launch: standing, aim straight down, throw, no keys until the knock;
+     * then the search as {@link #reachable(World, Station, ItemAct)}. Null without a wind charge, or if the throw does
+     * nothing (no wind charges in the station's version).
+     */
+    static int[] reachableAfterLaunch(World w, Station s) {
+        PlayerSim p = s.playerAt(w, s.start, straightYaw(s));
+        int slot = p.hotbar.slotOf(Hotbar.Kind.WIND_CHARGE);
+        if (slot < 0) return null;
+        PlayerSim q = p.copy();
+        q.tick(Inputs.aim(slot, p.yaw, 90));
+        q.tick(Inputs.use(slot, p.yaw, 90));
+        if (q.failedUses > p.failedUses) return null;
+        for (int k = 0; k < 4 && q.vy <= 0.3; k++) q.tick(Inputs.none(p.yaw));
+        return q.vy > 0.3 ? straight(w, s, q) : null;
+    }
+
+    /**
+     * Planner-free check: does {@code opener} first (null: nothing), then tries sprinting straight at the goal,
+     * jumping at tick t (once or held), and letting go of forward at tick r. Proves a station possible in the
+     * physics; a miss proves nothing (turns aren't tried). The ticks count from the end of the opener.
+     */
+    static int[] reachable(World w, Station s, ItemAct opener) {
+        PlayerSim start = s.playerAt(w, s.start, straightYaw(s));
+        if (opener != null) {
+            PlayerSim after = ItemAct.apply(start, opener, null);
+            if (after.failedUses > start.failedUses) return null;
+            start = after;
+        }
+        return straight(w, s, start);
+    }
+
+    /**
+     * The straight-line search of {@link #reachable(World, Station, ItemAct)} from {@code start}. With a water bucket
+     * in the hotbar and fall damage counted, a landing that hurts too much is broken with it as the planner does
+     * (Planner.bucketRescue), once per try.
+     */
+    private static int[] straight(World w, Station s, PlayerSim start) {
+        float yaw = straightYaw(s);
+        Goal g = new Goal.Block(s.goal[0], s.goal[1], s.goal[2]);
+        boolean bucket = !s.ignoreFall && start.hotbar.slotOf(Hotbar.Kind.WATER_BUCKET) >= 0;
         for (int t = 0; t <= 60; t++)
             for (int r = t; r <= t + 120; r++)
                 for (int held = 0; held < 2; held++) {
-                    PlayerSim p = new PlayerSim(w, s.start[0], s.start[1], s.start[2], yaw);
+                    PlayerSim p = start.copy();
+                    List<Inputs> keys = bucket ? new ArrayList<>() : null;
                     for (int i = 0; i < 400; i++) {
                         boolean jump = held == 1 ? i >= t : i == t;
-                        p.tick(new Inputs(i < r, false, false, false, jump, false, i < r, false, yaw));
+                        Inputs in = new Inputs(i < r, false, false, false, jump, false, i < r, false, yaw);
+                        p.tick(in);
+                        if (keys != null) {
+                            keys.add(in);
+                            int most = start.totalFallDamage + s.maxFallDamage;
+                            if (p.totalFallDamage > most) {
+                                List<Inputs> saved = io.github.svgbml.minepather.core.plan.Planner.bucketRescue(start, keys, most);
+                                if (saved == null) break;
+                                p = start.copy();
+                                for (Inputs k : saved) p.tick(k);
+                                keys = null;
+                            }
+                        }
                         if (g.reached(p) && (s.ignoreFall || p.totalFallDamage <= s.maxFallDamage)) return new int[]{t, r, held, i + 1};
                         if (p.y < s.goal[1] - 40) break;
                     }
@@ -885,41 +1384,112 @@ public final class JumpCourse {
         System.out.printf("%-22s %-10s %s%n", "station", "expected", "straight-line physics check");
         for (Station s : stations) {
             if (filter != null && !s.id.contains(filter) && !s.section.equals(filter)) continue;
-            int[] r = reachable(world, s);
+            Reach reach = reachable(world, s);
+            int[] r = reach == null ? null : reach.r();
+            String after = reach == null ? "" : reach.launched() ? " after " + reach.launch()
+                    : reach.opener() == null ? "" : " after " + reach.opener().kind().name().toLowerCase(Locale.ROOT);
             System.out.printf("%-22s %-10s %s%n", s.id, s.expected, r == null ? "no simple input works"
-                    : String.format(Locale.ROOT, "possible: jump%s at tick %d, let go at %d, goal at tick %d",
-                    r[2] == 1 ? " held" : "", r[0], r[1], r[3]));
+                    : String.format(Locale.ROOT, "possible%s: jump%s at tick %d, let go at %d, goal at tick %d",
+                    after, r[2] == 1 ? " held" : "", r[0], r[1], r[3]));
         }
     }
 
+    static final String USAGE = "usage: course write [dir] | course run [filter] [--extra <folder>]... "
+            + "[--trials N [--early-stop] [--threads N] [--dump-moves <csv> [--dump-every N]]] [--budget ms] "
+            + "| course check [filter] [--extra <folder>]... "
+            + "| course import <station file> | course generate <seed> <jumps> <difficulty 1-4> [dir]";
+
     public static void main(String[] args) throws IOException, InterruptedException {
-        JumpCourse c = new JumpCourse().build();
         String cmd = args.length > 0 ? args[0] : "run";
+        if (cmd.equals("import")) {
+            if (args.length < 2) {
+                System.out.println(USAGE);
+                System.exit(2);
+            }
+            Path from = Path.of(args[1]);
+            StationFile.read(from); // refuses what isn't a station file
+            Files.createDirectories(STATIONS);
+            Path to = STATIONS.resolve(from.getFileName());
+            Files.copy(from, to, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            System.out.println("copied to " + to.toAbsolutePath() + ": course run adds it from now on");
+            System.out.println("only stations you built yourself belong there, never ones from third-party maps");
+            return;
+        }
+        if (cmd.equals("generate")) {
+            if (args.length < 4) {
+                System.out.println(USAGE);
+                System.exit(2);
+            }
+            long seed = Long.parseLong(args[1]);
+            Generator.Course g = Generator.generate(seed, Integer.parseInt(args[2]), Integer.parseInt(args[3]));
+            Path dir = Path.of(args.length > 4 ? args[4] : "maps");
+            Files.createDirectories(dir);
+            // its first start stands on 0 Y 0, as the jump course does
+            Build b = g.build().moved(0, Y, 0);
+            List<String> lines = new ArrayList<>(b.clearing(3));
+            lines.addAll(b.commands());
+            Path out = dir.resolve("generated.mcfunction");
+            Files.write(out, lines);
+            System.out.println(g.jumps().size() + " jumps (seed " + seed + "): " + String.join(", ", g.jumps()));
+            System.out.println("start " + b.start()[0] + " " + b.start()[1] + " " + b.start()[2] + ", finish on "
+                    + b.goal()[0] + " " + b.goal()[1] + " " + b.goal()[2] + "; written to " + out.toAbsolutePath());
+            return;
+        }
+        JumpCourse c = new JumpCourse().build();
         switch (cmd) {
-            case "write" -> {
+            case "write" -> { // the built-in stations only
                 Path dir = Path.of(args.length > 1 ? args[1] : "maps");
                 c.write(dir);
                 System.out.println("wrote " + c.stations.size() + " stations to " + dir.toAbsolutePath());
             }
-            case "run" -> {
+            case "run", "check" -> {
                 String filter = null;
                 int trials = 0;
                 boolean earlyStop = false;
                 long budget = 2000;
                 int threads = 0;
+                Path dump = null;
+                int dumpEvery = 1;
+                java.util.Set<Path> folders = new java.util.LinkedHashSet<>();
+                if (Files.isDirectory(STATIONS)) folders.add(STATIONS.toAbsolutePath().normalize());
                 for (int i = 1; i < args.length; i++) {
                     if (args[i].equals("--trials")) trials = Integer.parseInt(args[++i]);
                     else if (args[i].equals("--early-stop")) earlyStop = true;
                     else if (args[i].equals("--budget")) budget = Long.parseLong(args[++i]);
                     else if (args[i].equals("--threads")) threads = Integer.parseInt(args[++i]);
+                    // every simulated move as a CSV row (features, on the plan's path or not), on one thread; of the
+                    // moves off the path only every n-th, weighted by n
+                    else if (args[i].equals("--dump-moves")) dump = Path.of(args[++i]);
+                    else if (args[i].equals("--dump-every")) dumpEvery = Integer.parseInt(args[++i]);
+                    else if (args[i].equals("--extra")) folders.add(Path.of(args[++i]).toAbsolutePath().normalize());
                     else filter = args[i];
                 }
-                if (trials > 0) c.trials(filter, budget, trials, earlyStop, threads);
+                java.util.Set<String> names = new java.util.HashSet<>();
+                for (Path dir : folders) {
+                    int n = 0;
+                    for (StationFile f : readStations(dir)) {
+                        if (!names.add(f.name())) {
+                            System.out.println("skipped " + f.name() + " in " + dir + ": a station of that name is in already");
+                            continue;
+                        }
+                        c.addFromFile(f);
+                        n++;
+                    }
+                    if (n > 0) System.out.println(n + " extra stations from " + dir);
+                }
+                if (cmd.equals("check")) c.check(filter);
+                else if (dump != null) {
+                    if (trials <= 0) throw new IllegalArgumentException("--dump-moves goes with --trials N");
+                    try (java.io.Writer out = Files.newBufferedWriter(dump)) {
+                        MoveLog moves = new MoveLog(out, dumpEvery);
+                        c.trials(filter, budget, trials, earlyStop, threads, moves);
+                        System.out.println(moves.searches() + " searches' moves written to " + dump.toAbsolutePath());
+                    }
+                } else if (trials > 0) c.trials(filter, budget, trials, earlyStop, threads);
                 else c.run(filter, budget);
             }
-            case "check" -> c.check(args.length > 1 ? args[1] : null);
             default -> {
-                System.out.println("usage: course write [dir] | course run [filter] [--trials N [--early-stop] [--threads N]] | course check [filter]");
+                System.out.println(USAGE);
                 System.exit(2);
             }
         }

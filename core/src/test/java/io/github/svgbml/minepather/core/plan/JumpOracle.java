@@ -19,16 +19,19 @@ final class JumpOracle {
     /** True if the last {@link #find} ran through every combination (so a null result means "impossible"). */
     static boolean lastExhausted;
 
-    private final Goal goal;
+    private final Goal.Block goal;
     private final long deadline;
     private final double gcx, gcz;
     private final double floorY;
     private final ArrayList<Inputs> path = new ArrayList<>();
     private List<Inputs> result;
     private boolean timedOut;
+    /** Whether the run may start after backing up (S) 1 to 8 ticks; without, only the run from where the player stands. */
+    private final boolean backUps;
 
-    private JumpOracle(PlayerSim start, Goal goal, long timeLimitMs) {
+    private JumpOracle(PlayerSim start, Goal.Block goal, long timeLimitMs, boolean backUps) {
         this.goal = goal;
+        this.backUps = backUps;
         this.deadline = System.nanoTime() + timeLimitMs * 1_000_000L;
         this.gcx = goal.x() + 0.5;
         this.gcz = goal.z() + 0.5;
@@ -36,8 +39,16 @@ final class JumpOracle {
     }
 
     /** Input sequence that takes the player from start to goal (goal.reached on a tick, standing), or null if none found. */
-    static List<Inputs> find(World w, PlayerSim start, Goal goal, long timeLimitMs) {
-        JumpOracle o = new JumpOracle(start, goal, timeLimitMs);
+    static List<Inputs> find(World w, PlayerSim start, Goal.Block goal, long timeLimitMs) {
+        return find(w, start, goal, timeLimitMs, true);
+    }
+
+    /**
+     * As above; with {@code backUps} false the run starts where the player stands, without first backing up (S): a
+     * backward-momentum setup, then, is a technique of its own and not part of the search.
+     */
+    static List<Inputs> find(World w, PlayerSim start, Goal.Block goal, long timeLimitMs, boolean backUps) {
+        JumpOracle o = new JumpOracle(start, goal, timeLimitMs, backUps);
         if (goal.reached(start)) {
             lastExhausted = true;
             return new ArrayList<>();
@@ -58,6 +69,21 @@ final class JumpOracle {
         }
         lastExhausted = o.result == null && !o.timedOut;
         return o.result;
+    }
+
+    /**
+     * Plays {@code keys} (the keys of tick 0, 1, ...) from start, which stands in w: the ticks until the player first
+     * stands in the goal (Goal.reached), or -1 when that doesn't happen within maxTicks. For a technique worked out
+     * tick by tick (a stair boost), which {@link #find}'s back-up, run, jump and steering can't play.
+     */
+    static int script(World w, PlayerSim start, Goal goal, java.util.function.IntFunction<Inputs> keys, int maxTicks) {
+        if (start.world != w) throw new IllegalArgumentException("the start stands in another world");
+        PlayerSim p = start.copy();
+        for (int t = 0; t < maxTicks; t++) {
+            p.tick(keys.apply(t));
+            if (goal.reached(p)) return t + 1;
+        }
+        return -1;
     }
 
     private static Inputs run(float yaw, int s, boolean jump) {
@@ -82,7 +108,7 @@ final class JumpOracle {
                 bi++;
                 if (runPhase(cur, yaw, s) || timedOut) return;
                 while (path.size() > i) path.remove(path.size() - 1);
-                if (bi == BACKS.length) return;
+                if (bi == BACKS.length || !backUps) return;
             }
             Inputs in = back(yaw);
             cur.tick(in);
@@ -184,7 +210,7 @@ final class JumpOracle {
     private static void check(String name, World w, double sz, int landZ, boolean expect) {
         PlayerSim start = new PlayerSim(w, 0.5, 64, sz, 0f);
         long t0 = System.nanoTime();
-        List<Inputs> r = find(w, start, new Goal(0, 64, landZ), 60_000);
+        List<Inputs> r = find(w, start, new Goal.Block(0, 64, landZ), 60_000);
         long ms = (System.nanoTime() - t0) / 1_000_000;
         System.out.println(name + ": " + (r != null ? "FOUND in " + r.size() + " ticks" : "not found"
                 + (lastExhausted ? " (exhaustive)" : " (time limit)")) + ", " + ms + " ms"

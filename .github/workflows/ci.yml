@@ -1,5 +1,6 @@
 # Every push and pull request: the core tests, the jump course physics check, and the mod built for the oldest,
-# the source and the newest Minecraft version.
+# the source and the newest Minecraft version and for the two in-between nodes (1.20.2, 1.21.3), and the public
+# export (no MinePather+ code may be left in it).
 name: CI
 
 on:
@@ -21,7 +22,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      # core on its own: the whole build would set up Minecraft for all 14 versions first
+      # core on its own: the whole build would set up Minecraft for all 16 versions first
       - name: Core as a build of its own
         run: |
           chmod +x gradlew
@@ -44,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mc: ['1.16.5', '1.20.1', '1.21.11']
+        mc: ['1.16.5', '1.20.1', '1.20.2', '1.21.3', '1.21.11']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -55,3 +56,27 @@ jobs:
       - run: chmod +x gradlew
       - name: Build for ${{ matrix.mc }}
         run: ./gradlew :${{ matrix.mc }}:build
+
+  public-export:
+    # the public edition must not keep anything of MinePather+ (the export fails on a marker it leaves behind), and
+    # what is left must still compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Export the public edition
+        # export_public.py stops with an error on any marker it leaves behind
+        run: python tools/export_public.py "$RUNNER_TEMP/public"
+      - name: The public edition compiles
+        working-directory: ${{ runner.temp }}/public
+        run: |
+          chmod +x gradlew
+          ./gradlew :1.20.1:compileJava
