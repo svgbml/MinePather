@@ -19,7 +19,8 @@ dependencies {
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 16
+	// the jar runs on Java 16; JUnit 6 needs 17, so only the tests are compiled for that
+	it.options.release = name == 'compileTestJava' ? 17 : 16
 }
 
 application {
