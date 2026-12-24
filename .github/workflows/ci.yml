@@ -58,6 +58,8 @@ jobs:
         run: ./gradlew :${{ matrix.mc }}:build
 
   public-export:
+    # only MinePather+ has the export script
+    if: github.repository == 'svgbml/MinePather-Plus'
     # the public edition must not keep anything of MinePather+ (the export fails on a marker it leaves behind), and
     # what is left must still compile
     runs-on: ubuntu-latest
