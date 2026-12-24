@@ -1,0 +1,32 @@
+version: 2
+updates:
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      kleine-updates:
+        update-types: ["minor", "patch"]
+    ignore:
+      # tied to the Minecraft version, so bumped by hand
+      - dependency-name: "com.mojang:minecraft"
+      - dependency-name: "net.fabricmc.fabric-api:*"
+      - dependency-name: "com.terraformersmc:modmenu"
+      - dependency-name: "com.google.code.gson:gson"
+  - package-ecosystem: "uv"
+    directory: "/python-sim"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      kleine-updates:
+        update-types: ["minor", "patch"]
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      kleine-updates:
+        update-types: ["minor", "patch"]
