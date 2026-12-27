@@ -307,8 +307,9 @@ function makeView(canvas) {
       upload(player, out);
       redraw();
     },
-    /** Looks at the middle of these points, from far enough to see them all. */
-    look(points) {
+    /** Looks at the middle of these points, from far enough to see them all; yaw turns the camera there first. */
+    look(points, yaw = cam.yaw) {
+      cam.yaw = yaw;
       const lo = [0, 1, 2].map(i => Math.min(...points.map(p => p[i]))), hi = [0, 1, 2].map(i => Math.max(...points.map(p => p[i])));
       cam.at = lo.map((v, i) => (v + hi[i]) / 2);
       cam.dist = Math.max(7, Math.hypot(...sub(hi, lo)) * 1.15 + 3);
@@ -449,7 +450,7 @@ function showJump(fresh) {
     ['That is strong evidence, not proof: a rare technique could still make it.', 'muted']);
   if (view) {
     view.show(a.blocks, a.made ? [{ path: a.path, colour: shade(a.hardness) }] : [], a.goals);
-    if (fresh) view.look(a.blocks.flatMap(b => [[b[1], b[2], b[3]], [b[1] + 1, b[2] + 1, b[3] + 1]]));
+    if (fresh) view.look(a.blocks.flatMap(b => [[b[1], b[2], b[3]], [b[1] + 1, b[2] + 1, b[3] + 1]]), a.wall ? 2.2 : -2.2); // a neo from its open side
   }
   rest(a.made ? a.path : null);
 }

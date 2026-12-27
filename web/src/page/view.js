@@ -142,8 +142,9 @@ function makeView(canvas) {
       upload(player, out);
       redraw();
     },
-    /** Looks at the middle of these points, from far enough to see them all. */
-    look(points) {
+    /** Looks at the middle of these points, from far enough to see them all; yaw turns the camera there first. */
+    look(points, yaw = cam.yaw) {
+      cam.yaw = yaw;
       const lo = [0, 1, 2].map(i => Math.min(...points.map(p => p[i]))), hi = [0, 1, 2].map(i => Math.max(...points.map(p => p[i])));
       cam.at = lo.map((v, i) => (v + hi[i]) / 2);
       cam.dist = Math.max(7, Math.hypot(...sub(hi, lo)) * 1.15 + 3);
