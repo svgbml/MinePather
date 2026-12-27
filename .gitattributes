@@ -7,3 +7,6 @@
 # These are Windows script files and should use crlf
 *.bat           text eol=crlf
 
+
+# built by web/ (gradlew -p web page)
+tools/parkour/index.html text eol=lf -diff linguist-generated

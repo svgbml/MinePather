@@ -315,6 +315,19 @@ Trial runs add their table, with the date and the code version, to that month's 
 
 Paths are relative to `core/`. Every station's start, goal and area (`bounds`) are in `core/maps/jump-course-stations.json`.
 
+### Parkour tools in the browser
+
+[tools/parkour/index.html](tools/parkour/index.html) is a jump calculator and a course maker for when the game isn't open. Download the file and open it in a browser; it works without the internet and sends nothing. It runs the physics and planner of `core/` itself, compiled to WebAssembly, so it needs a browser with WebAssembly GC (a current Chrome, Edge, Firefox or Safari).
+
+- **Jump calculator**: give the gap, the offset to the side, the height, the blocks to jump from and land on, the run-up, a ceiling or a wall (a neo), Speed, Jump Boost, Slow Falling and the Minecraft version. It says whether the jump can be made, how hard it is and the keys, as `#canjump` does, and plays the jump in 3D. When the planner finds nothing in 10 seconds, every straight sprint jump is tried too. "No way found" is not a proof that nobody can make it. Under the answer is the table of `#jumptable`.
+- **Course maker**: 1 to 50 jumps of one difficulty from a seed, as `#generate` makes them, each checked in the physics from where the last one lands. Click a jump to see it played. **Download datapack** gives a zip with a function that builds the course from where you stand, without the mod: put it in the world's `datapacks` folder, `/reload`, then `/function minepather:course`. The same seed normally gives the course of `#generate`; checks stop on time, so a jump that is found just in time on one computer can be replaced by another one elsewhere.
+
+`web/` holds its source and is a build of its own. After a change to the physics, the planner or the jump course, build the page again and commit it:
+
+```powershell
+.\gradlew.bat -p web test page
+```
+
 ### Jump course
 
 A test course with one station for each jump in [docs/PARKOUR_JUMPS.md](docs/PARKOUR_JUMPS.md): straight jumps, ceilings, neos, thin landings, climbing, bounces, floors, long drops and eight jumps found on a real map (trapdoor strips, a window sill under a pane, a ladder top, a gap between iron trapdoors, a momentum chain, an edge jump off a slab beam), plus more database jumps (4+0.5, 5-1, 4x2, 3x3, 3bc, an ice headhitter run, staircase, gap, winged, slab and climb neos, a squeeze, a ladder launch, slabs on ice and odd landing blocks such as anvils, cauldrons, chests and lily pads), four jumps from Ascend (a 100-block drop into a small pool, a 13-block drop onto slime that bounces you 5 up, a 74-block fall onto slime that bounces you 16 up and across, and a spiral of single glowstone blocks whose steps go in diagonally past a corner), four map mechanics from Ascend, Doomsday Parkour and Parkour Limbo (the one teleport button of three, a jump boost plate before a high ledge, a speed plate before a 5-block gap, and a gap taken blinded, without a sprint), and five more map mechanics (a levitation plate up a 5-block wall, a slow falling plate before a 5-block gap, a teleport button that only picks a player near its command block, and two repeating command blocks that watch an area: one teleports, one gives jump boost), and players with something blocks can't give (6 food, so no sprinting: a 2-block gap, and a 3-block one as a control; a minute of Fire Resistance with 6 blocks of lava as the only way on; Soul Speed III on a soul sand run-up to a 5-block gap one down; Feather Falling IV on a 6-block drop where fall damage counts), a 9-block drop onto a bed where fall damage counts, a soul sand bubble column 10 up a glass tube, a sprint swim under water through a vent one block high, a crawl along a dry one, leather boots up a powder snow column 5 high, a 20-block slide down a honey wall where fall damage counts, a boat that blocks a tunnel one block wide (the way round is the next tunnel over), a 6-block gap one down off a packed-ice run-up, and 12 stairs up, which the planner climbs with a stair boost (sprinting, jump on every second tick). There are 134 stations, side by side, 10 blocks apart along x. Each one runs along +z, from a run-up to a goal block.
@@ -381,5 +394,6 @@ The causes of the failing stages are listed in [docs/PARKOUR_JUMPS.md](docs/PARK
 
 - `core/` is plain Java without Minecraft: the movement physics, the block shapes, the route planner, the map file format and the lab. Everything is tested here.
 - `src/` is the Fabric mod: commands, the world snapshot, the driver that finds routes and draws them, and show barriers. It builds for every Minecraft version in `versions/` (see Building).
-- `tools/viewer/` is the plan viewer (see Offline lab). `.github/workflows/` runs the core tests, `course check` and a build of three versions on every push, and the jump course 10 times a night.
+- `web/` builds `tools/parkour/index.html`, the jump calculator and course maker (see Offline lab), from `core/` with [TeaVM](https://teavm.org).
+- `tools/viewer/` is the plan viewer (see Offline lab). `.github/workflows/` runs the core tests, `course check`, the parkour page's build and a build of three versions on every push, and the jump course 10 times a night.
 - `python-sim/` is the Python reference simulator the Java physics was ported from. `make_parity.py` writes the per-tick traces that `ParityTest` checks the Java physics against.
