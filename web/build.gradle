@@ -1,0 +1,112 @@
+// The parkour page (tools/parkour/index.html): the jump calculator and course maker, run by core's own physics and
+// planner, compiled to WebAssembly by TeaVM. A build of its own, so the mod and core don't need TeaVM.
+plugins {
+	id 'java'
+	id 'org.teavm' version '0.17.1'
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	testImplementation platform('org.junit:junit-bom:6.1.3')
+	testImplementation 'org.junit.jupiter:junit-jupiter'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+	implementation 'com.google.code.gson:gson:2.10.1'
+	implementation teavm.libs.jso
+}
+
+// What TeaVM's class library lacks, replaced in a copy of core's sources: threads beside the planner's, the CPU clock,
+// array VarHandles, Gson and Java's random numbers. One thread runs in the browser, so plain reads and writes do the same there.
+// {file, regex, replacement}; a rule that no longer matches fails the build.
+def core = 'io/github/svgbml/minepather/core/'
+def rules = [
+	[core + 'plan/Planner.java', /Crew crew = s\.cpuTimeBudget [^;]*;/, 'Crew crew = null;'],
+	[core + 'plan/Planner.java', /crew\.run\(out\.length, [^;]*;/, ''],
+	[core + 'plan/Planner.java', /crew\.release\(\);/, ''],
+	[core + 'plan/Planner.java', /private static final java\.lang\.management\.ThreadMXBean THREADS = [^;]*;/, ''],
+	[core + 'plan/Planner.java', /s\.cpuTimeBudget \? THREADS\.getCurrentThreadCpuTime\(\) \/ 1_000_000 : /, ''],
+	[core + 'plan/DeadEnds.java', /ConcurrentHashMap\.newKeySet\(\)/, 'new java.util.HashSet<>()'],
+	[core + 'io/MapFile.java', /private static final Gson GSON = [^;]*;/, 'private static final Gson GSON = null;'],
+	[core + 'lab/Generator.java', /new Random\(seed\)/, 'new JavaRandom(seed)'],
+	[core + 'world/World.java', /private static final java\.lang\.invoke\.VarHandle \w+ = [^;]*;/, ''],
+	[core + 'world/World.java', /(?:LISTS|FLATS|INTS)\.getAcquire\((\w+), (\w+)\)/, '$1[$2]'],
+	[core + 'world/World.java', /(?:LISTS|FLATS|INTS)\.setRelease\((\w+), (\w+), ([^;]*)\);/, '$1[$2] = $3;'],
+]
+
+def coreSources = file('../core/src/main/java')
+def browserSources = layout.buildDirectory.dir('browser-sources')
+
+def patchCore = tasks.register('patchCore') {
+	description = "Copies core's sources, with what the browser lacks replaced"
+	inputs.dir(coreSources)
+	inputs.property('rules', rules.toString())
+	outputs.dir(browserSources)
+	doLast {
+		def out = browserSources.get().asFile
+		out.deleteDir()
+		coreSources.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+			def path = coreSources.toPath().relativize(f.toPath()).toString().replace('\\', '/')
+			def text = f.getText('UTF-8')
+			rules.findAll { it[0] == path }.each { r ->
+				if (!(text =~ r[1])) throw new GradleException("web/build.gradle: nothing in $path matches ${r[1]}")
+				text = text.replaceAll(r[1], r[2])
+			}
+			def to = new File(out, path)
+			to.parentFile.mkdirs()
+			to.setText(text, 'UTF-8')
+		}
+	}
+}
+
+sourceSets.main.java.srcDir(patchCore)
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+}
+
+teavm.wasmGC {
+	mainClass = 'io.github.svgbml.minepather.core.lab.ParkourPage'
+}
+
+test {
+	useJUnitPlatform()
+	testLogging {
+		events 'failed'
+		exceptionFormat 'full'
+	}
+}
+
+// ../tools/parkour/index.html: src/page/index.html with the loader, the worker and the compiled physics put in, so it is one
+// file that works without the internet. It is committed: run this again after a change to core's physics or planner.
+tasks.register('page') {
+	description = 'Builds tools/parkour/index.html'
+	dependsOn 'buildWasmGC'
+	def compiled = layout.buildDirectory.dir('generated/teavm/wasm-gc')
+	def parts = file('src/page')
+	def page = file('../tools/parkour/index.html')
+	inputs.dir(parts)
+	inputs.dir(compiled)
+	outputs.file(page)
+	doLast {
+		def dir = compiled.get().asFile
+		def packed = new ByteArrayOutputStream()
+		new java.util.zip.GZIPOutputStream(packed).withCloseable { it.write(new File(dir, 'minepather-web.wasm').bytes) }
+		def html = new File(parts, 'index.html').getText('UTF-8').replace('\r\n', '\n')
+		def put = [
+			'/*LOADER*/': new File(dir, 'minepather-web.wasm-runtime.js').getText('UTF-8'),
+			'/*WORKER*/': new File(parts, 'worker.js').getText('UTF-8').replace('\r\n', '\n'),
+			'/*PHYSICS*/': packed.toByteArray().encodeBase64().toString(),
+			'/*VIEW*/': new File(parts, 'view.js').getText('UTF-8').replace('\r\n', '\n'),
+			'/*PAGE*/': new File(parts, 'page.js').getText('UTF-8').replace('\r\n', '\n'),
+		]
+		put.each { mark, text ->
+			if (!html.contains(mark)) throw new GradleException("src/page/index.html has no $mark")
+			if (text.contains('</script')) throw new GradleException("the text for $mark would end its script")
+			html = html.replace(mark, text)
+		}
+		page.parentFile.mkdirs()
+		page.setText(html, 'UTF-8')
+	}
+}

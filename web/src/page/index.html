@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MinePather parkour tools</title>
+<!-- Built by "gradlew -p web page" from web/src: change it there. The physics is compiled by TeaVM (https://teavm.org), whose
+     loader and class library are in here under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). -->
+<style>
+  :root { color-scheme: dark; --bg: #1d2026; --panel: #15171c; --field: #2b2f37; --line: #4a505c; --text: #e6e6e6; --muted: #a3aab6; --accent: #2f6fde; --yes: #5fd38a; --no: #f08a7e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); display: grid; grid-template-columns: 370px minmax(0, 1fr); }
+  #panel { background: var(--panel); padding: 14px 16px 24px; height: 100vh; overflow: auto; }
+  #stage { position: sticky; top: 0; height: 100vh; }
+  #stage canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  #stage p { position: absolute; left: 12px; bottom: 8px; margin: 0; color: var(--muted); font-size: 12px; pointer-events: none; }
+  h1 { font-size: 16px; margin: 0 0 10px; }
+  h2 { font-size: 13px; margin: 18px 0 6px; color: var(--muted); font-weight: 600; }
+  [role=tablist] { display: flex; gap: 4px; margin-bottom: 14px; }
+  button { font: inherit; background: #343944; color: inherit; border: 1px solid var(--line); border-radius: 5px; padding: 5px 11px; cursor: pointer; }
+  button:hover:not(:disabled):not(.main):not([aria-selected=true]) { background: #404653; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button[aria-selected=true], button.main { background: var(--accent); border-color: var(--accent); color: #fff; }
+  [role=tab] { flex: 1; }
+  :focus-visible { outline: 2px solid #8db4ff; outline-offset: 1px; }
+  label.f { display: grid; grid-template-columns: 1fr 150px; align-items: center; gap: 8px; margin: 6px 0; }
+  label.c { display: block; margin: 6px 0; }
+  input[type=number], select { font: inherit; width: 100%; min-width: 0; background: var(--field); color: inherit; border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; }
+  .answer { border-left: 3px solid var(--line); padding: 2px 0 2px 11px; margin: 14px 0; }
+  .answer.yes { border-color: var(--yes); }
+  .answer.no { border-color: var(--no); }
+  .answer strong { display: block; font-size: 17px; }
+  .yes strong { color: var(--yes); }
+  .no strong { color: var(--no); }
+  .answer p { margin: 4px 0 0; }
+  .keys { font: 12px/1.6 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  table { border-collapse: collapse; }
+  td, th { padding: 2px 12px 2px 0; text-align: left; font-variant-numeric: tabular-nums; font-weight: 400; }
+  th { color: var(--muted); }
+  ol { list-style: none; margin: 8px 0; padding: 0; }
+  ol button { width: 100%; text-align: left; background: none; border-color: transparent; padding: 4px 8px; display: flex; gap: 8px; }
+  ol button[aria-pressed=true] { background: var(--field); border-color: var(--line); }
+  ol span:nth-child(2) { flex: 1; }
+  code { font: 12.5px ui-monospace, Consolas, monospace; background: var(--field); padding: 1px 5px; border-radius: 3px; }
+  @media (max-width: 760px) {
+    body { display: flex; flex-direction: column; }
+    #stage { order: -1; height: 42vh; z-index: 1; flex: none; }
+    #panel { height: auto; overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<main id="panel">
+  <h1>MinePather parkour tools</h1>
+  <div role="tablist">
+    <button role="tab" id="tab-jump" aria-controls="jump" aria-selected="true">Jump calculator</button>
+    <button role="tab" id="tab-course" aria-controls="course" aria-selected="false" tabindex="-1">Course maker</button>
+  </div>
+
+  <section id="jump" role="tabpanel" aria-labelledby="tab-jump">
+    <form id="spec">
+      <label class="f">Gap, in blocks <input type="number" name="gap" min="0" max="12" value="3"></label>
+      <label class="f">Landing to the side <input type="number" name="side" min="0" max="8" value="0"></label>
+      <label class="f">Landing block higher (+) or lower (−) <input type="number" name="level" min="-20" max="8" value="0"></label>
+      <label class="f">Jump from <select name="from"></select></label>
+      <label class="f">Land on <select name="to"></select></label>
+      <label class="f">Run-up, in blocks <input type="number" name="run" min="1" max="20" value="4"></label>
+      <label class="f">Ceiling over the run-up <select name="ceiling">
+        <option value="0">none</option><option value="2">2 blocks free</option><option value="3">3 blocks free</option></select></label>
+      <label class="c"><input type="checkbox" name="wall"> A wall fills the gap (neo)</label>
+      <h2>Player</h2>
+      <label class="f">Speed <select name="speed"><option value="0">none</option></select></label>
+      <label class="f">Jump Boost <select name="boost"><option value="0">none</option></select></label>
+      <label class="c"><input type="checkbox" name="slow"> Slow Falling</label>
+      <label class="c"><input type="checkbox" name="sprint" checked> Can sprint (more than 6 food)</label>
+      <label class="f">Minecraft version <select name="mc"></select></label>
+    </form>
+    <div id="verdict" class="answer" aria-live="polite"><strong>Loading…</strong></div>
+    <div class="row"><button type="button" class="play" disabled>Play the jump</button></div>
+    <h2>Longest straight sprint jump with this floor and player</h2>
+    <div id="table"></div>
+    <p class="muted">The landing block is one block wide in the calculator. Fall damage isn't counted.</p>
+  </section>
+
+  <section id="course" role="tabpanel" aria-labelledby="tab-course" hidden>
+    <form id="make">
+      <label class="f">Jumps <input type="number" name="jumps" min="1" max="50" value="12"></label>
+      <label class="f">Difficulty <select name="difficulty">
+        <option value="1">easy</option><option value="2" selected>normal</option><option value="3">hard</option><option value="4">very hard</option></select></label>
+      <label class="f">Seed <input type="number" name="seed" min="0" max="2147483647" value="1"></label>
+      <label class="f">Minecraft version <select name="mc"></select></label>
+      <div class="row"><button class="main" id="go">Make course</button><button type="button" id="another">New seed</button></div>
+    </form>
+    <div id="made" class="answer" aria-live="polite" hidden></div>
+    <div id="result" hidden>
+      <ol id="jumps"></ol>
+      <div class="row"><button type="button" class="play">Play this jump</button><button type="button" id="whole">Show the whole course</button></div>
+      <h2>Build it in a world</h2>
+      <label class="c"><input type="checkbox" id="clear" checked> Empty the space first (removes what is there now)</label>
+      <div class="row"><button type="button" class="main" id="pack">Download datapack</button></div>
+      <p class="muted">Put the zip in the world's <code>datapacks</code> folder and type <code>/reload</code>. Stand where the course should start, high
+        enough to be clear of the ground, and type <code>/function minepather:course</code>. The course runs south from your feet. This needs
+        cheats, and there is no undo.</p>
+      <p class="muted" id="long"></p>
+      <p class="muted">With the mod, <code id="command"></code> shows a blueprint in the game. It is normally the same course; a jump that is
+        found just in time on one computer can be replaced on another.</p>
+    </div>
+  </section>
+</main>
+<div id="stage"><canvas aria-label="3D view of the jump"></canvas><p>Drag to turn, right-drag to move, scroll to zoom</p></div>
+<script id="loader" type="text/plain">/*LOADER*/</script>
+<script id="worker" type="text/plain">/*WORKER*/</script>
+<script id="physics" type="text/plain">/*PHYSICS*/</script>
+<script>
+/*VIEW*/
+/*PAGE*/
+</script>
+</body>
+</html>
