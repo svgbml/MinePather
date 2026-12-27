@@ -130,7 +130,7 @@ function showJump(fresh) {
     ['That is strong evidence, not proof: a rare technique could still make it.', 'muted']);
   if (view) {
     view.show(a.blocks, a.made ? [{ path: a.path, colour: shade(a.hardness) }] : [], a.goals);
-    if (fresh) view.look(a.blocks.flatMap(b => [[b[1], b[2], b[3]], [b[1] + 1, b[2] + 1, b[3] + 1]]));
+    if (fresh) view.look(a.blocks.flatMap(b => [[b[1], b[2], b[3]], [b[1] + 1, b[2] + 1, b[3] + 1]]), a.wall ? 2.2 : -2.2); // a neo from its open side
   }
   rest(a.made ? a.path : null);
 }
