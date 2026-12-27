@@ -219,12 +219,36 @@ function datapack(a, clear) {
   const folder = format && format < 48 ? 'functions' : 'function';
   return zip({ 'pack.mcmeta': JSON.stringify({ pack }, null, 2) + '\n', [`data/minepather/${folder}/course.mcfunction`]: (clear ? a.cleared : a.function) + '\n' });
 }
-$('#pack').onclick = () => {
-  const a = courseShown, link = document.createElement('a'), url = URL.createObjectURL(datapack(a, $('#clear').checked));
+function save(blob, name) {
+  const link = document.createElement('a'), url = URL.createObjectURL(blob);
   link.href = url;
-  link.download = `minepather-course-${a.seed}-${a.mc}.zip`;
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+$('#pack').onclick = () => save(datapack(courseShown, $('#clear').checked), `minepather-course-${courseShown.seed}-${courseShown.mc}.zip`);
+
+// --- updates: only when asked
+const NEWEST = 'https://raw.githubusercontent.com/svgbml/MinePather/main/tools/parkour/index.html';
+const version = +$('meta[name=page-version]').content;
+$('#version').textContent = version;
+$('#update').onclick = async () => {
+  const button = $('#update'), say = text => { $('#updated').textContent = text; };
+  button.disabled = true;
+  say('Checking…');
+  try {
+    const answer = await fetch(NEWEST, { cache: 'no-store' });
+    if (!answer.ok) throw new Error(`GitHub answered ${answer.status}`);
+    const page = await answer.text(), there = /<meta name="page-version" content="(\d+)">/.exec(page);
+    if (!there) throw new Error('the page there has no version');
+    if (+there[1] > version) {
+      save(new Blob([page], { type: 'text/html' }), 'MinePather-Parkour.html');
+      say(`Version ${there[1]} is downloaded. Open that file from now on instead of this one (version ${version}).`);
+    } else say(`This is the newest version (${version}).`);
+  } catch (e) {
+    say(`Couldn’t check: ${e.message}. You have version ${version}.`);
+  }
+  button.disabled = false;
 };
 
 // --- tabs

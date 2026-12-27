@@ -5,6 +5,9 @@ plugins {
 	id 'org.teavm' version '0.17.1'
 }
 
+// the page's own number, for its update check: raise it with every page that goes to main
+def pageVersion = 1
+
 repositories {
 	mavenCentral()
 }
@@ -87,6 +90,7 @@ tasks.register('page') {
 	def parts = file('src/page')
 	def page = file('../tools/parkour/index.html')
 	inputs.dir(parts)
+	inputs.property('pageVersion', pageVersion)
 	inputs.dir(compiled)
 	outputs.file(page)
 	doLast {
@@ -95,6 +99,7 @@ tasks.register('page') {
 		new java.util.zip.GZIPOutputStream(packed).withCloseable { it.write(new File(dir, 'minepather-web.wasm').bytes) }
 		def html = new File(parts, 'index.html').getText('UTF-8').replace('\r\n', '\n')
 		def put = [
+			'PAGE_VERSION': pageVersion.toString(),
 			'/*LOADER*/': new File(dir, 'minepather-web.wasm-runtime.js').getText('UTF-8'),
 			'/*WORKER*/': new File(parts, 'worker.js').getText('UTF-8').replace('\r\n', '\n'),
 			'/*PHYSICS*/': packed.toByteArray().encodeBase64().toString(),
