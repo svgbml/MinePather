@@ -317,12 +317,12 @@ Paths are relative to `core/`. Every station's start, goal and area (`bounds`) a
 
 ### Parkour tools in the browser
 
-[tools/parkour/index.html](tools/parkour/index.html) is a jump calculator and a course maker for when the game isn't open. Download the file and open it in a browser; it works without the internet and sends nothing. It runs the physics and planner of `core/` itself, compiled to WebAssembly, so it needs a browser with WebAssembly GC (a current Chrome, Edge, Firefox or Safari).
+[tools/parkour/index.html](tools/parkour/index.html) is a jump calculator and a course maker for when the game isn't open. Download the file and open it in a browser; it works without the internet. Only its **Check for updates** button connects, to fetch the newest page from GitHub. It runs the physics and planner of `core/` itself, compiled to WebAssembly, so it needs a browser with WebAssembly GC (a current Chrome, Edge, Firefox or Safari).
 
 - **Jump calculator**: give the gap, the offset to the side, the height, the blocks to jump from and land on, the run-up, a ceiling or a wall (a neo), Speed, Jump Boost, Slow Falling and the Minecraft version. It says whether the jump can be made, how hard it is and the keys, as `#canjump` does, and plays the jump in 3D. When the planner finds nothing in 10 seconds, every straight sprint jump is tried too. "No way found" is not a proof that nobody can make it. Under the answer is the table of `#jumptable`.
 - **Course maker**: 1 to 50 jumps of one difficulty from a seed, as `#generate` makes them, each checked in the physics from where the last one lands. Click a jump to see it played. **Download datapack** gives a zip with a function that builds the course from where you stand, without the mod: put it in the world's `datapacks` folder, `/reload`, then `/function minepather:course`. The same seed normally gives the course of `#generate`; checks stop on time, so a jump that is found just in time on one computer can be replaced by another one elsewhere.
 
-`web/` holds its source and is a build of its own. After a change to the physics, the planner or the jump course, build the page again and commit it:
+`web/` holds its source and is a build of its own. After a change to the physics, the planner or the jump course, raise `pageVersion` in `web/build.gradle`, build the page again and commit it:
 
 ```powershell
 .\gradlew.bat -p web test page

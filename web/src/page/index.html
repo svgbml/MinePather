@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="page-version" content="PAGE_VERSION">
 <title>MinePather parkour tools</title>
 <!-- Built by "gradlew -p web page" from web/src: change it there. The physics is compiled by TeaVM (https://teavm.org), whose
      loader and class library are in here under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). -->
@@ -108,6 +109,9 @@
         found just in time on one computer can be replaced on another.</p>
     </div>
   </section>
+  <h2>Updates</h2>
+  <div class="row"><button type="button" id="update">Check for updates</button></div>
+  <p class="muted" id="updated" aria-live="polite">This is version <span id="version"></span>. Checking fetches the newest page from GitHub; nothing else here uses the internet.</p>
 </main>
 <div id="stage"><canvas aria-label="3D view of the jump"></canvas><p>Drag to turn, right-drag to move, scroll to zoom</p></div>
 <script id="loader" type="text/plain">/*LOADER*/</script>
